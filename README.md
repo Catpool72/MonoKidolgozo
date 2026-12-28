@@ -2,11 +2,11 @@
 
 **[Magyar](#magyar) | [English](#english)**
 
-![Az élesítés lépése: három változat egymás mellett, a javasolt megjelölve / The sharpening step: three variants side by side, with the recommended one marked](images/screenshot-hu.png)
-
-*2/11. lépés, élesítés: Sh2-114, H-alfa / Step 2 of 11, sharpening: Sh2-114, H-alpha*
-
 ## Magyar
+
+![Az élesítés lépése: három változat egymás mellett, a javasolt megjelölve](images/screenshot-hu.png)
+
+*2/11. lépés, élesítés: Sh2-114, H-alfa*
 
 PixInsight script, amely lépésről lépésre végigvezet egy mono kép kidolgozásán. Minden lépésnél 2–4 változatot mutat egymás mellett, megjelöli, melyiket javasolja, és leírja, miért. Te választasz, a script megy tovább.
 
@@ -75,6 +75,10 @@ Nyiss egy hibajegyet az Issues fülön, és írd meg:
 ---
 
 ## English
+
+![The sharpening step: three variants side by side, with the recommended one marked](images/screenshot-en.png)
+
+*Step 2 of 11, sharpening: Sh2-114, H-alpha*
 
 A PixInsight script that guides you step by step through processing a mono image. At each step it shows 2–4 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
 
