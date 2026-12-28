@@ -1,3 +1,4 @@
 *.js -text
 *.xri -text
 *.zip binary
+*.png binary
