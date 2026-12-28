@@ -20,7 +20,7 @@
 #feature-info  Guided step-by-step processing of a linear mono image with side-by-side variants (Hungarian user interface).
 
 var HK_TITLE   = "Guided Mono Processing";
-var HK_VERSION = "1.9";
+var HK_VERSION = "1.10";
 
 // ---------------------------------------------------------------------------
 // BEÁLLÍTÁSOK - ezeket nyugodtan átírhatod
@@ -42,7 +42,7 @@ var HK = {
    nyujtas:  [ [ 0.14, 0.46 ], [ 0.17, 0.55 ], [ 0.21, 0.63 ] ],
    hdr:      [ 8, 6 ],               // HDRMultiscaleTransform rétegszám
    lhe:      [ 0.25, 0.50 ],         // LocalHistogramEqualization mértéke
-   vegsoZaj: [ 0.10, 0.20 ],         // zajszűrés a nyújtott képen
+   vegsoZaj: [ 0.10, 0.35, 0.70 ],   // zajszűrés a nyújtott képen
    csillag:  [ 10, 5, 2.5 ]          // nagyobb szám = visszafogottabb csillagok
 };
 
@@ -566,11 +566,11 @@ var hkSteps = [
    crop: true,
    variants: () => [ { nev: "Változatlan", leiras: "Marad a jelenlegi kép.", run: hkNoop } ].concat(
       HK.vegsoZaj.map( ( d, i ) => ( {
-         nev: i == 0 ? "Enyhe" : "Erősebb",
+         nev: [ "Enyhe", "Közepes", "Erős" ][i] || "Változat " + ( i + 1 ),
          leiras: "Mérték: " + d.toFixed( 2 ),
          run: win => hkNoiseX( win, d )
       } ) ) ),
-   suggest: () => ( { index: 1, miert: "a kontrasztlépések után maradt szemcsét csökkenti, és ez csak egy leheletnyi szűrés" } )
+   suggest: () => ( { index: 1, miert: "a kontrasztlépések után maradt szemcsét csökkenti, és a részletek megmaradnak. Ha a háttér még szemcsés, próbáld az erősebbeket" } )
 },
 {
    nev: "Csillagok visszatétele",

@@ -1,9 +1,9 @@
 #!/bin/bash
-# Rebuilds the PixInsight update package. Usage: tools/build_repository.sh [YYYYMMDD]
+# Rebuilds the PixInsight update package. Usage: tools/build_repository.sh [YYYYMMDDhhmm, UTC]
 set -e
 cd "$(dirname "$0")/.."
 NAME=GuidedMonoProcessing
-DATE=${1:-$(date +%Y%m%d)}
+DATE=${1:-$(date -u +%Y%m%d%H%M)}
 VERSION=$(sed -n 's/^var HK_VERSION = "\(.*\)";.*/\1/p' $NAME.js)
 ZIP=$DATE-$NAME.zip
 TMP=$(mktemp -d)
