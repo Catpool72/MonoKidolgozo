@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xri version="1.0">
+   <description>
+      <p>Guided Mono Processing - PixInsight script repository by Catpool72.</p>
+      <p>https://github.com/Catpool72/MonoKidolgozo</p>
+   </description>
+   <platform os="all" arch="noarch" version="1.9.4:1.9.9">
+      <package fileName="20261228-GuidedMonoProcessing.zip" sha1="ce7f6c8e850ac5fb4d1ea3758297bda3ceb69e10" type="script" releaseDate="20261228">
+         <title>Guided Mono Processing 1.9</title>
+         <description>
+            <p>Guided step-by-step processing of a linear mono image with side-by-side variants. The user interface is in Hungarian.</p>
+            <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
+            <p>After installation the script appears under Script &gt; Utilities &gt; GuidedMonoProcessing.</p>
+         </description>
+      </package>
+   </platform>
+</xri>
