@@ -24,7 +24,7 @@ cat > repository/updates.xri <<EOF
       <package fileName="$ZIP" sha1="$SHA1" type="script" releaseDate="$DATE">
          <title>Guided Mono Processing $VERSION</title>
          <description>
-            <p>Guided step-by-step processing of a linear mono image with side-by-side variants. The user interface is in Hungarian.</p>
+            <p>Guided step-by-step processing of a linear mono image with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
             <p>After installation the script appears under Script &gt; Utilities &gt; $NAME.</p>
          </description>

@@ -17,10 +17,71 @@
 #engine v8
 
 #feature-id    GuidedMonoProcessing : Utilities > GuidedMonoProcessing
-#feature-info  Guided step-by-step processing of a linear mono image with side-by-side variants (Hungarian user interface).
+#feature-info  Guided step-by-step processing of a linear mono image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided Mono Processing";
-var HK_VERSION = "1.10";
+var HK_VERSION = "1.11";
+
+// ---------------------------------------------------------------------------
+// NYELV / LANGUAGE
+// ---------------------------------------------------------------------------
+
+var HK_LANG_KEY = "GuidedMonoProcessing/language";
+var hkLang = "hu";
+var hkLangChosen = false;   // választott-e már nyelvet a felhasználó
+
+function hkLoadLanguage()
+{
+   try
+   {
+      let v = String( Settings.read( HK_LANG_KEY, DataType.String ) );
+      if ( v == "hu" || v == "en" )
+      {
+         hkLang = v;
+         hkLangChosen = true;
+      }
+   }
+   catch ( e )
+   {
+      // Nincs mentett beállítás: marad a magyar.
+   }
+}
+
+function hkSetLanguage( lang )
+{
+   hkLang = lang;
+   hkLangChosen = true;
+   try
+   {
+      Settings.write( HK_LANG_KEY, DataType.String, lang );
+   }
+   catch ( e )
+   {
+      console.warningln( "** " + L( "A nyelvet nem sikerült megjegyezni: ", "Could not save the language setting: " ) + e );
+   }
+}
+
+// Kétnyelvű szöveg: mindig az éppen beállított nyelven íródik ki, ezért a nyelv
+// a változatok újraszámolása nélkül átkapcsolható. %1, %2 = behelyettesített érték.
+class HKText
+{
+   constructor( hu, en, args )
+   {
+      this.hu = hu;
+      this.en = en;
+      this.args = args;
+   }
+
+   toString()
+   {
+      return this[hkLang].replace( /%(\d)/g, ( m, n ) => String( this.args[n - 1] ) );
+   }
+}
+
+function L( hu, en, ...args )
+{
+   return new HKText( hu, en, args );
+}
 
 // ---------------------------------------------------------------------------
 // BEÁLLÍTÁSOK - ezeket nyugodtan átírhatod
@@ -33,9 +94,9 @@ var HK = {
    probaMagassag:  900,
 
    blurx: [
-      { nev: "Csak csillagjavítás", correct_only: true,  stars: 0.00, nonstellar: 0.00 },
-      { nev: "Mérsékelt élesítés",  correct_only: false, stars: 0.45, nonstellar: 0.60 },
-      { nev: "Erős élesítés",       correct_only: false, stars: 0.60, nonstellar: 0.90 }
+      { nev: L( "Csak csillagjavítás", "Star correction only" ), correct_only: true,  stars: 0.00, nonstellar: 0.00 },
+      { nev: L( "Mérsékelt élesítés", "Moderate sharpening" ),  correct_only: false, stars: 0.45, nonstellar: 0.60 },
+      { nev: L( "Erős élesítés", "Strong sharpening" ),       correct_only: false, stars: 0.60, nonstellar: 0.90 }
    ],
    noisex:   [ 0.50, 0.70, 0.85 ],   // zajszűrés a lineáris, csillagtalan képen
    // Nyújtás: [ a háttér (medián) célszintje, a legfényesebb 1% határának célszintje ]
@@ -65,7 +126,7 @@ function hkExecute( P, win )
       win.mainView.endProcess();
    }
    if ( ok === false )
-      throw new Error( "Egy PixInsight-folyamat nem futott le. A részletek a konzolon olvashatók." );
+      throw new Error( L( "Egy PixInsight-folyamat nem futott le. A részletek a konzolon olvashatók.", "A PixInsight process did not complete. See the console for details." ) );
 }
 
 function hkSet( P, values )
@@ -75,7 +136,7 @@ function hkSet( P, values )
       if ( P[key] !== undefined )
          P[key] = values[key];
       else
-         console.warningln( "** Ismeretlen paraméter, kihagyva: " + key );
+         console.warningln( "** " + L( "Ismeretlen paraméter, kihagyva: %1", "Unknown parameter, skipped: %1", key ) );
    return P;
 }
 
@@ -129,18 +190,18 @@ function hkBlurX( b )
    } );
    for ( let k of keys )
       if ( P[k] )
-         throw new Error( "A BlurXTerminator Hold/bolygó módját nem sikerült kikapcsolni." );
+         throw new Error( L( "A BlurXTerminator Hold/bolygó módját nem sikerült kikapcsolni.", "Could not turn off the Lunar/Planetary mode of BlurXTerminator." ) );
    if ( P.auto_nonstellar_psf === false )
-      throw new Error( "A BlurXTerminator automatikus PSF beállítását nem sikerült bekapcsolni." );
-   console.writeln( "  Hold/bolygó mód: " + ( keys.length ? "kikapcsolva (" + keys.join( ", " ) + ")"
-                                                          : "nem találtam ilyen paramétert" ) );
+      throw new Error( L( "A BlurXTerminator automatikus PSF beállítását nem sikerült bekapcsolni.", "Could not turn on the Automatic PSF option of BlurXTerminator." ) );
+   console.writeln( "  " + ( keys.length ? L( "Hold/bolygó mód: kikapcsolva (%1)", "Lunar/Planetary mode: off (%1)", keys.join( ", " ) )
+                                         : L( "Hold/bolygó mód: nem találtam ilyen paramétert", "Lunar/Planetary mode: no such parameter found" ) ) );
    if ( keys.length == 0 && P.ml_version !== undefined )
    {
       // Az új RC Astro csomagban van ilyen mód: inkább álljunk meg, mint hogy
       // észrevétlenül Hold-beállítással fusson.
-      console.warningln( "** A BlurXTerminator paraméterei:" );
+      console.warningln( String( L( "** A BlurXTerminator paraméterei:", "** BlurXTerminator parameters:" ) ) );
       console.writeln( hkSource( P ) );
-      throw new Error( "Nem találom a BlurXTerminator Hold/bolygó módjának kapcsolóját. A paraméterlista a konzolon van, azt küldd el." );
+      throw new Error( L( "Nem találom a BlurXTerminator Hold/bolygó módjának kapcsolóját. A paraméterlista a konzolon van, azt küldd el.", "Cannot find the switch for the Lunar/Planetary mode of BlurXTerminator. The parameter list is on the console; please report it." ) );
    }
    return P;
 }
@@ -161,7 +222,7 @@ function hkClone( src, id )
    }
    catch ( e )
    {
-      console.warningln( "** Az asztrometriai megoldást nem sikerült átvinni: " + e );
+      console.warningln( "** " + L( "Az asztrometriai megoldást nem sikerült átvinni: %1", "Could not copy the astrometric solution: %1", e ) );
    }
    return win;
 }
@@ -385,11 +446,11 @@ function hkNoop() {}
 
 var hkSteps = [
 {
-   nev: "Szélek levágása",
-   mit: "Leveszi az illesztésből és a ditherből maradt hibás széleket.",
+   nev: L( "Szélek levágása", "Crop edges" ),
+   mit: L( "Leveszi az illesztésből és a ditherből maradt hibás széleket.", "Removes the bad edges left by registration and dithering." ),
    variants: () => [ 0, 1, 3 ].map( pc => ( {
-      nev: pc == 0 ? "Nincs vágás" : "Vágás: " + pc + "%",
-      leiras: pc == 0 ? "A teljes képmező megmarad." : "Minden oldalról " + pc + "% lekerül.",
+      nev: pc == 0 ? L( "Nincs vágás", "No crop" ) : L( "Vágás: %1%", "Crop: %1%", pc ),
+      leiras: pc == 0 ? L( "A teljes képmező megmarad.", "Keeps the full field." ) : L( "Minden oldalról %1% lekerül.", "Removes %1% from every side.", pc ),
       run: pc == 0 ? hkNoop : win => {
          let w = Math.round( win.mainView.image.width*pc/100 );
          let h = Math.round( win.mainView.image.height*pc/100 );
@@ -399,84 +460,84 @@ var hkSteps = [
    suggest: ( M, state ) => {
       let b = hkBlackBorder( state.win.mainView.image );
       if ( b == 0 )
-         return { index: 0, miert: "nem találtam fekete sávot a széleken. Ha halvány csíkot látsz, válaszd az 1%-ot" };
-      return { index: b <= 1 ? 1 : 2, miert: "fekete sáv van a kép szélén, körülbelül " + b.toFixed( 1 ) + "%" };
+         return { index: 0, miert: L( "nem találtam fekete sávot a széleken. Ha halvány csíkot látsz, válaszd az 1%-ot", "no black border was found. If you see a faint strip at the edge, choose 1%" ) };
+      return { index: b <= 1 ? 1 : 2, miert: L( "fekete sáv van a kép szélén, körülbelül %1%", "there is a black border, about %1%", b.toFixed( 1 ) ) };
    }
 },
 {
-   nev: "Élesítés",
-   mit: "BlurXTerminator: javítja a csillagokat, és visszahozza a köd részleteit.",
+   nev: L( "Élesítés", "Sharpening" ),
+   mit: L( "BlurXTerminator: javítja a csillagokat, és visszahozza a köd részleteit.", "BlurXTerminator: corrects the stars and recovers nebula detail." ),
    crop: true,
    skip: true,
    variants: () => HK.blurx.map( b => ( {
       nev: b.nev,
-      leiras: b.correct_only ? "Csak a torz csillagokat javítja, a köd marad."
-                             : "Csillag: " + b.stars.toFixed( 2 ) + ", köd: " + b.nonstellar.toFixed( 2 ),
+      leiras: b.correct_only ? L( "Csak a torz csillagokat javítja, a köd marad.", "Only corrects distorted stars and leaves the nebula as it is." )
+                             : L( "Csillag: %1, köd: %2", "Stars: %1, nebula: %2", b.stars.toFixed( 2 ), b.nonstellar.toFixed( 2 ) ),
       run: win => hkExecute( hkBlurX( b ), win )
    } ) ),
    suggest: M => ( hkSNR( M ) < 6 )
-      ? { index: 0, miert: "a kép még zajos, az élesítés a zajból is mintázatot csinálna" }
-      : { index: 1, miert: "ennyi jel elbírja, és nem lesz műviesen éles. Az erőset akkor válaszd, ha a szálak ott is természetesek" }
+      ? { index: 0, miert: L( "a kép még zajos, az élesítés a zajból is mintázatot csinálna", "the image is still noisy, and sharpening would turn noise into patterns" ) }
+      : { index: 1, miert: L( "ennyi jel elbírja, és nem lesz műviesen éles. Az erőset akkor válaszd, ha a szálak ott is természetesek", "the signal is good enough for it and the result does not look oversharpened. Choose the strong one only if the filaments still look natural" ) }
 },
 {
-   nev: "Csillagok leválasztása",
-   mit: "StarXTerminator közvetlenül az élesítés után, még a lineáris képen. Innentől minden lépés csak a ködöt éri.",
+   nev: L( "Csillagok leválasztása", "Star removal" ),
+   mit: L( "StarXTerminator közvetlenül az élesítés után, még a lineáris képen. Innentől minden lépés csak a ködöt éri.", "StarXTerminator right after sharpening, on the still linear image. From here on, every step affects only the nebula." ),
    variants: () => [
-      { nev: "Csillagok nélkül", leiras: "A csillagok külön képre kerülnek.",
+      { nev: L( "Csillagok nélkül", "Without stars" ), leiras: L( "A csillagok külön képre kerülnek.", "The stars go to a separate image." ),
         run: ( win, state, result ) => {
            hkExecute( hkSet( new StarXTerminator, { unscreen: false } ), win );
            let stars = hkClone( state.win, "HK_csillagok" );
            result.stars = stars;
            hkPixelMath( stars, stars.mainView.id + " - " + win.mainView.id );
         } },
-      { nev: "Csillagokkal együtt", leiras: "Nem választja szét a képet.", run: hkNoop }
+      { nev: L( "Csillagokkal együtt", "With stars" ), leiras: L( "Nem választja szét a képet.", "Does not split the image." ), run: hkNoop }
    ],
-   suggest: () => ( { index: 0, miert: "így sem a háttér kiegyenlítését, sem a nyújtást nem zavarják a csillagok" } )
+   suggest: () => ( { index: 0, miert: L( "így sem a háttér kiegyenlítését, sem a nyújtást nem zavarják a csillagok", "this way the stars disturb neither the gradient removal nor the stretch" ) } )
 },
 {
-   nev: "Háttér kiegyenlítése",
-   mit: "Kiveszi a fényszennyezés és a Hold okozta átmenetet (GradientCorrection).",
+   nev: L( "Háttér kiegyenlítése", "Gradient removal" ),
+   mit: L( "Kiveszi a fényszennyezés és a Hold okozta átmenetet (GradientCorrection).", "Removes gradients caused by light pollution and the Moon (GradientCorrection)." ),
    ownStretch: true,
    variants: () => [
-      { nev: "Változatlan", leiras: "Nem nyúl a háttérhez.", run: hkNoop },
-      { nev: "Csak egyenletes lejtés", leiras: "Egyetlen sima átmenetet vesz ki, a halvány ködöt nem követi.",
+      { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Nem nyúl a háttérhez.", "Leaves the background as it is." ), run: hkNoop },
+      { nev: L( "Csak egyenletes lejtés", "Even slope only" ), leiras: L( "Egyetlen sima átmenetet vesz ki, a halvány ködöt nem követi.", "Removes one smooth slope and does not follow faint nebulosity." ),
         run: win => hkExecute( hkGC( true ), win ) },
-      { nev: "Teljes", leiras: "Foltokat is kiegyenlít, de halvány ködöt is elvihet.",
+      { nev: L( "Teljes", "Full" ), leiras: L( "Foltokat is kiegyenlít, de halvány ködöt is elvihet.", "Also evens out patches, but may remove faint nebulosity." ),
         run: win => hkExecute( hkGC( false ), win ) }
    ],
    suggest: M => {
       let g = hkGradient( M );
       if ( g.amplitude < 1 || g.r2 < 0.35 )
-         return { index: 0, miert: "nem látszik egyirányú átmenet, az eltérések inkább magából a ködből jönnek" };
-      return { index: 1, miert: "a háttér egy irányban lejt. Nézd meg, hogy a halvány ködfátyol megmarad-e, mert ez a lépés könnyen elviszi" };
+         return { index: 0, miert: L( "nem látszik egyirányú átmenet, az eltérések inkább magából a ködből jönnek", "there is no one-directional gradient; the differences seem to come from the nebula itself" ) };
+      return { index: 1, miert: L( "a háttér egy irányban lejt. Nézd meg, hogy a halvány ködfátyol megmarad-e, mert ez a lépés könnyen elviszi", "the background slopes in one direction. Check that the faint nebulosity survives, because this step can easily remove it" ) };
    }
 },
 {
-   nev: "Zajszűrés",
-   mit: "NoiseXTerminator a még lineáris képen.",
+   nev: L( "Zajszűrés", "Noise reduction" ),
+   mit: L( "NoiseXTerminator a még lineáris képen.", "NoiseXTerminator on the still linear image." ),
    crop: true,
    skip: true,
-   variants: () => [ { nev: "Változatlan", leiras: "Nincs zajszűrés.", run: hkNoop } ].concat( HK.noisex.map( ( d, i ) => ( {
-      nev: [ "Enyhe", "Közepes", "Erős" ][i] || "Változat " + ( i + 1 ),
-      leiras: "Mérték: " + d.toFixed( 2 ),
+   variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Nincs zajszűrés.", "No noise reduction." ), run: hkNoop } ].concat( HK.noisex.map( ( d, i ) => ( {
+      nev: [ L( "Enyhe", "Mild" ), L( "Közepes", "Medium" ), L( "Erős", "Strong" ) ][i] || L( "Változat %1", "Variant %1", i + 1 ),
+      leiras: L( "Mérték: %1", "Amount: %1", d.toFixed( 2 ) ),
       run: win => hkNoiseX( win, d )
    } ) ) ),
    suggest: M => {
       let s = hkSNR( M );
       if ( s < 6 )
-         return { index: 3, miert: "a jel gyenge a zajhoz képest" };
+         return { index: 3, miert: L( "a jel gyenge a zajhoz képest", "the signal is weak compared with the noise" ) };
       if ( s < 80 )
-         return { index: 2, miert: "itt, a lineáris képen érdemes rendesen szűrni, hogy a nyújtás után már ne kelljen" };
-      return { index: 1, miert: "nagyon jó a jel-zaj arány, elég egy kevés" };
+         return { index: 2, miert: L( "itt, a lineáris képen érdemes rendesen szűrni, hogy a nyújtás után már ne kelljen", "it is best to reduce noise properly here, on the linear image, so that little is needed after the stretch" ) };
+      return { index: 1, miert: L( "nagyon jó a jel-zaj arány, elég egy kevés", "the signal-to-noise ratio is very good, so a little is enough" ) };
    }
 },
 {
-   nev: "Nyújtás",
-   mit: "Innentől látható, nem lineáris a kép.",
+   nev: L( "Nyújtás", "Stretch" ),
+   mit: L( "Innentől látható, nem lineáris a kép.", "From here on the image is visible and nonlinear." ),
    stretches: true,
    variants: state => HK.nyujtas.map( ( t, i ) => ( {
-      nev: [ "Sötétebb", "Közepes", "Világosabb" ][i] || "Változat " + ( i + 1 ),
-      leiras: "Háttér: " + t[0].toFixed( 2 ) + ", fényes részek: legfeljebb " + t[1].toFixed( 2 ),
+      nev: [ L( "Sötétebb", "Darker" ), L( "Közepes", "Medium" ), L( "Világosabb", "Brighter" ) ][i] || L( "Változat %1", "Variant %1", i + 1 ),
+      leiras: L( "Háttér: %1, fényes részek: legfeljebb %2", "Background: %1, highlights: up to %2", t[0].toFixed( 2 ), t[1].toFixed( 2 ) ),
       run: ( win, st, result ) => {
          let M = hkMeasure( win.mainView.image );
          // Kiterjedt ködnél a fényes oldal jóval hosszabb a sötétnél. Ha nem az
@@ -500,16 +561,16 @@ var hkSteps = [
       }
    } ) ),
    suggest: M => ( hkSNR( M ) < 6 )
-      ? { index: 0, miert: "halvány a jel, a világosabb nyújtás a zajt is felhozná" }
-      : { index: 1, miert: "a halvány részek is látszanak, és marad mozgástér a kontrasztnak" }
+      ? { index: 0, miert: L( "halvány a jel, a világosabb nyújtás a zajt is felhozná", "the signal is faint, and a brighter stretch would bring up the noise too" ) }
+      : { index: 1, miert: L( "a halvány részek is látszanak, és marad mozgástér a kontrasztnak", "the faint parts are visible and there is room left for contrast" ) }
 },
 {
-   nev: "Fényes részek visszahúzása",
-   mit: "HDRMultiscaleTransform: részletet hoz vissza a köd legfényesebb részén.",
-   variants: () => [ { nev: "Változatlan", leiras: "Marad a jelenlegi kép.", run: hkNoop } ].concat(
+   nev: L( "Fényes részek visszahúzása", "Highlight compression" ),
+   mit: L( "HDRMultiscaleTransform: részletet hoz vissza a köd legfényesebb részén.", "HDRMultiscaleTransform: recovers detail in the brightest part of the nebula." ),
+   variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop } ].concat(
       HK.hdr.map( ( n, i ) => ( {
-         nev: i == 0 ? "Enyhe" : "Erősebb",
-         leiras: n + " réteg",
+         nev: i == 0 ? L( "Enyhe", "Mild" ) : L( "Erősebb", "Stronger" ),
+         leiras: L( "%1 réteg", "%1 layers", n ),
          run: win => {
             let P = new HDRMultiscaleTransform;
             P.numberOfLayers = n;
@@ -521,16 +582,16 @@ var hkSteps = [
       } ) ) ),
    suggest: M => ( {
       index: 1,
-      miert: ( M.p995 > 0.80 ) ? "a legfényesebb részek közel vannak a beégéshez" : "részletesebb lesz a köd legfényesebb része, és a kép nem lesz lapos"
+      miert: ( M.p995 > 0.80 ) ? L( "a legfényesebb részek közel vannak a beégéshez", "the brightest parts are close to burning out" ) : L( "részletesebb lesz a köd legfényesebb része, és a kép nem lesz lapos", "the brightest part of the nebula gains detail and the image does not look flat" )
    } )
 },
 {
-   nev: "Helyi kontraszt",
-   mit: "LocalHistogramEqualization: kiemeli a szálakat és a sötét porsávokat.",
-   variants: () => [ { nev: "Változatlan", leiras: "Marad a jelenlegi kép.", run: hkNoop } ].concat(
+   nev: L( "Helyi kontraszt", "Local contrast" ),
+   mit: L( "LocalHistogramEqualization: kiemeli a szálakat és a sötét porsávokat.", "LocalHistogramEqualization: brings out filaments and dark dust lanes." ),
+   variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop } ].concat(
       HK.lhe.map( ( a, i ) => ( {
-         nev: i == 0 ? "Enyhe" : "Erősebb",
-         leiras: "Mérték: " + a.toFixed( 2 ),
+         nev: i == 0 ? L( "Enyhe", "Mild" ) : L( "Erősebb", "Stronger" ),
+         leiras: L( "Mérték: %1", "Amount: %1", a.toFixed( 2 ) ),
          run: win => {
             let P = new LocalHistogramEqualization;
             P.radius = 110;
@@ -539,15 +600,15 @@ var hkSteps = [
             hkExecute( P, win );
          }
       } ) ) ),
-   suggest: () => ( { index: 1, miert: "jobban látszanak a szálak, és a kép természetes marad" } )
+   suggest: () => ( { index: 1, miert: L( "jobban látszanak a szálak, és a kép természetes marad", "the filaments show better and the image stays natural" ) } )
 },
 {
-   nev: "Végső kontraszt",
-   mit: "Finom S-görbe: sötétebb háttér, fényesebb köd.",
-   variants: () => [ { nev: "Változatlan", leiras: "Marad a jelenlegi kép.", run: hkNoop } ].concat(
+   nev: L( "Végső kontraszt", "Final contrast" ),
+   mit: L( "Finom S-görbe: sötétebb háttér, fényesebb köd.", "Gentle S-curve: darker background, brighter nebula." ),
+   variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop } ].concat(
       [ [ 0.90, 0.05 ], [ 0.78, 0.10 ] ].map( ( k, i ) => ( {
-         nev: i == 0 ? "Enyhe" : "Erősebb",
-         leiras: i == 0 ? "Kicsit mélyebb háttér." : "Határozottan mélyebb háttér.",
+         nev: i == 0 ? L( "Enyhe", "Mild" ) : L( "Erősebb", "Stronger" ),
+         leiras: i == 0 ? L( "Kicsit mélyebb háttér.", "Slightly darker background." ) : L( "Határozottan mélyebb háttér.", "Clearly darker background." ),
          run: ( win, state ) => {
             // A görbe alsó pontja a kép saját háttérszintjéhez igazodik.
             let m = Math.min( 0.35, Math.max( 0.02, state.win.mainView.image.median() ) );
@@ -557,28 +618,28 @@ var hkSteps = [
          }
       } ) ) ),
    suggest: M => ( M.med < 0.07 )
-      ? { index: 0, miert: "a háttér már most is nagyon sötét" }
-      : { index: 1, miert: "kicsit mélyebb lesz a háttér, és jobban kiemelkedik a köd" }
+      ? { index: 0, miert: L( "a háttér már most is nagyon sötét", "the background is already very dark" ) }
+      : { index: 1, miert: L( "kicsit mélyebb lesz a háttér, és jobban kiemelkedik a köd", "the background gets slightly darker and the nebula stands out more" ) }
 },
 {
-   nev: "Utolsó zajszűrés",
-   mit: "NoiseXTerminator a kész, nyújtott képen.",
+   nev: L( "Utolsó zajszűrés", "Final noise reduction" ),
+   mit: L( "NoiseXTerminator a kész, nyújtott képen.", "NoiseXTerminator on the finished, stretched image." ),
    crop: true,
-   variants: () => [ { nev: "Változatlan", leiras: "Marad a jelenlegi kép.", run: hkNoop } ].concat(
+   variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop } ].concat(
       HK.vegsoZaj.map( ( d, i ) => ( {
-         nev: [ "Enyhe", "Közepes", "Erős" ][i] || "Változat " + ( i + 1 ),
-         leiras: "Mérték: " + d.toFixed( 2 ),
+         nev: [ L( "Enyhe", "Mild" ), L( "Közepes", "Medium" ), L( "Erős", "Strong" ) ][i] || L( "Változat %1", "Variant %1", i + 1 ),
+         leiras: L( "Mérték: %1", "Amount: %1", d.toFixed( 2 ) ),
          run: win => hkNoiseX( win, d )
       } ) ) ),
-   suggest: () => ( { index: 1, miert: "a kontrasztlépések után maradt szemcsét csökkenti, és a részletek megmaradnak. Ha a háttér még szemcsés, próbáld az erősebbeket" } )
+   suggest: () => ( { index: 1, miert: L( "a kontrasztlépések után maradt szemcsét csökkenti, és a részletek megmaradnak. Ha a háttér még szemcsés, próbáld az erősebbeket", "it reduces the grain left after the contrast steps and keeps the detail. If the background is still grainy, try the stronger ones" ) } )
 },
 {
-   nev: "Csillagok visszatétele",
-   mit: "A csillagok visszakerülnek a ködre.",
+   nev: L( "Csillagok visszatétele", "Star recombination" ),
+   mit: L( "A csillagok visszakerülnek a ködre.", "Puts the stars back onto the nebula." ),
    needsStars: true,
    variants: () => HK.csillag.map( ( k, i ) => ( {
-      nev: [ "Visszafogott", "Közepes", "Teltebb" ][i] || "Változat " + ( i + 1 ),
-      leiras: [ "A ködé a főszerep.", "Kiegyensúlyozott.", "Sok és fényes csillag." ][i] || "",
+      nev: [ L( "Visszafogott", "Restrained" ), L( "Közepes", "Medium" ), L( "Teltebb", "Fuller" ) ][i] || L( "Változat %1", "Variant %1", i + 1 ),
+      leiras: [ L( "A ködé a főszerep.", "The nebula takes the lead." ), L( "Kiegyensúlyozott.", "Balanced." ), L( "Sok és fényes csillag.", "Many bright stars." ) ][i] || "",
       run: ( win, state ) => {
          let s = hkClone( state.stars, "HK_csillag_nyujtott" );
          try
@@ -592,7 +653,7 @@ var hkSteps = [
          }
       }
    } ) ),
-   suggest: () => ( { index: 1, miert: "természetes marad, és a csillagok nem nyomják el a ködöt" } )
+   suggest: () => ( { index: 1, miert: L( "természetes marad, és a csillagok nem nyomják el a ködöt", "it stays natural and the stars do not overpower the nebula" ) } )
 }
 ];
 
@@ -746,15 +807,50 @@ class HKDialog extends Dialog
    {
       super();
       this.choice = { action: "cancel" };
-      this.windowTitle = HK_TITLE + " " + HK_VERSION + " - " + info.szam + "/" + info.osszes + ". " + info.step.nev;
       this.userResizable = true;
+
+      // Minden felirat egy függvény, így nyelvváltáskor újra kiírható.
+      this.labels = [];
+      let show = f => {
+         this.labels.push( f );
+         f();
+      };
+
+      show( () => this.windowTitle = HK_TITLE + " " + HK_VERSION + " - " + info.szam + "/" + info.osszes + ". " + info.step.nev );
 
       this.head = new Label( this );
       this.head.useRichText = true;
       this.head.wordWrapping = true;
-      this.head.text = "<p><b>" + info.szam + "/" + info.osszes + ". lépés: " + info.step.nev + "</b><br/>" +
-                       info.step.mit + "</p><p><b>Javaslatom: " + info.variants[info.suggestion.index].nev +
-                       "</b>, mert " + info.suggestion.miert + ".</p>";
+      show( () => this.head.text = "<p><b>" +
+         L( "%1/%2. lépés: %3", "Step %1 of %2: %3", info.szam, info.osszes, info.step.nev ) + "</b><br/>" +
+         info.step.mit + "</p><p><b>" +
+         L( "Javaslatom: %1</b>, mert %2.", "Recommended: %1</b>, because %2.",
+            info.variants[info.suggestion.index].nev, info.suggestion.miert ) + "</p>" );
+
+      // Nyelvváltó a jobb felső sarokban.
+      let langRow = new HorizontalSizer;
+      langRow.spacing = 4;
+      this.langButtons = [ "hu", "en" ].map( lang => {
+         let b = new PushButton( this );
+         b.text = lang.toUpperCase();
+         b.toolTip = lang == "hu" ? "Magyar" : "English";
+         b.setFixedWidth( 5*this.font.width( "M" ) );
+         b.onClick = () => {
+            hkSetLanguage( lang );
+            for ( let f of this.labels )
+               f();
+         };
+         show( () => b.enabled = hkLang != lang );
+         langRow.add( b );
+         return b;
+      } );
+      let langCol = new VerticalSizer;
+      langCol.add( langRow );
+      langCol.addStretch();
+      let top = new HorizontalSizer;
+      top.spacing = 8;
+      top.add( this.head, 100 );
+      top.add( langCol );
 
       let shared = { zoom: 0, cx: 0.5, cy: 0.5, refresh: () => {
          for ( let p of this.panels )
@@ -771,10 +867,12 @@ class HKDialog extends Dialog
 
          let label = new Label( this );
          label.useRichText = true;
-         label.text = "<b>" + ( i + 1 ) + ". " + v.nev + ( best ? " - ezt javaslom" : "" ) + "</b><br/>" + v.leiras;
+         show( () => label.text = "<b>" + ( i + 1 ) + ". " + v.nev +
+                                  ( best ? L( " - ezt javaslom", " - recommended" ) : "" ) + "</b><br/>" + v.leiras );
 
          let button = new PushButton( this );
-         button.text = best ? "Ezt választom (javasolt)" : "Ezt választom";
+         show( () => button.text = String( best ? L( "Ezt választom (javasolt)", "Choose this (recommended)" )
+                                                : L( "Ezt választom", "Choose this" ) ) );
          button.defaultButton = best;
          button.onClick = () => this.finish( { action: "pick", index: i } );
 
@@ -788,29 +886,33 @@ class HKDialog extends Dialog
 
       this.foot = new Label( this );
       this.foot.wordWrapping = true;
-      this.foot.text = ( info.step.crop ? "Ez egy kivágat a kép fényes részéről; a kiválasztott változat a teljes képen fut le. " : "" ) +
-                       "Görgővel nagyíthatsz, húzással mozgathatod a képet, mindegyik együtt mozog. " +
-                       ( info.next ? "Utána ezt javaslom: " + info.next + "." : "Ez az utolsó lépés." );
+      show( () => this.foot.text =
+         ( info.step.crop ? L( "Ez egy kivágat a kép fényes részéről; a kiválasztott változat a teljes képen fut le. ",
+                               "This is a crop of a bright part of the image; the variant you choose is applied to the full image. " ) : "" ) +
+         L( "Görgővel nagyíthatsz, húzással mozgathatod a képet, mindegyik együtt mozog. ",
+            "Zoom with the mouse wheel and drag to pan; all images move together. " ) +
+         ( info.next ? L( "Utána ezt javaslom: %1.", "Next suggested step: %1.", info.next )
+                     : L( "Ez az utolsó lépés.", "This is the last step." ) ) );
 
       let buttons = new HorizontalSizer;
       buttons.spacing = 8;
       let add = ( text, action, enabled ) => {
          let b = new PushButton( this );
-         b.text = text;
+         show( () => b.text = String( text ) );
          b.enabled = enabled;
          b.onClick = () => this.finish( { action: action } );
          buttons.add( b );
       };
-      add( "Vissza az előző lépéshez", "back", info.canBack );
-      add( "Lépés kihagyása", "skip", !info.step.stretches );
+      add( L( "Vissza az előző lépéshez", "Back to previous step" ), "back", info.canBack );
+      add( L( "Lépés kihagyása", "Skip this step" ), "skip", !info.step.stretches );
       buttons.addStretch();
-      add( "Befejezés itt", "stop", true );
-      add( "Mégsem", "cancel", true );
+      add( L( "Befejezés itt", "Finish here" ), "stop", true );
+      add( L( "Mégsem", "Cancel" ), "cancel", true );
 
       this.sizer = new VerticalSizer;
       this.sizer.margin = 10;
       this.sizer.spacing = 8;
-      this.sizer.add( this.head );
+      this.sizer.add( top );
       this.sizer.add( row, 100 );
       this.sizer.add( this.foot );
       this.sizer.add( buttons );
@@ -881,7 +983,7 @@ function hkRunStep( i, state, canBack )
 {
    let step = hkSteps[i];
    console.show();
-   console.noteln( "<end><cbr><br>* " + ( i + 1 ) + "/" + hkSteps.length + ". lépés: " + step.nev + " - változatok számolása..." );
+   console.noteln( "<end><cbr><br>* " + L( "%1/%2. lépés: %3 - változatok számolása...", "Step %1 of %2: %3 - computing variants...", i + 1, hkSteps.length, step.nev ) );
    console.flush();
    CoreApplication.processEvents();
 
@@ -923,7 +1025,7 @@ function hkRunStep( i, state, canBack )
       {
          if ( step.crop )
          {
-            console.writeln( "<end><cbr>  A kiválasztott változat a teljes képen: " + variants[choice.index].nev );
+            console.writeln( "<end><cbr>  " + L( "A kiválasztott változat a teljes képen: %1", "Applying your choice to the full image: %1", variants[choice.index].nev ) );
             console.flush();
             CoreApplication.processEvents();
             picked = hkCompute( step, variants[choice.index], state, state.win );
@@ -953,8 +1055,9 @@ function hkRunStep( i, state, canBack )
       linear: state.linear && !step.stretches,
       starless: step.needsStars ? state.win : null,
       starsBack: !!step.needsStars,
-      log: state.log.concat( [ step.nev + ": " + variants[choice.index].nev +
-                               ( choice.index == suggestion.index ? " (javasolt)" : "" ) ] )
+      log: state.log.concat( [ choice.index == suggestion.index
+                               ? L( "%1: %2 (javasolt)", "%1: %2 (recommended)", step.nev, variants[choice.index].nev )
+                               : L( "%1: %2", "%1: %2", step.nev, variants[choice.index].nev ) ] )
    } };
 }
 
@@ -974,45 +1077,65 @@ function hkShow( win, id )
 function hkFinish( state, baseId )
 {
    console.show();
-   console.noteln( "<end><cbr><br>* Kész. A választásaid:" );
+   console.noteln( "<end><cbr><br>* " + L( "Kész. A választásaid:", "Done. Your choices:" ) );
    for ( let line of state.log )
       console.writeln( "  - " + line );
 
    let extra = "";
    if ( state.linear )
-      extra += "<p>A kép még lineáris, ezért sötétnek látszik. Megnézéséhez használd az STF automatikus nyújtását.</p>";
+      extra += "<p>" + L( "A kép még lineáris, ezért sötétnek látszik. Megnézéséhez használd az STF automatikus nyújtását.", "The image is still linear, so it looks dark. Use the STF auto stretch to view it." ) + "</p>";
    if ( state.stars && !state.starsBack )
-      extra += "<p>A csillagokat még nem tettük vissza, ezek külön képen vannak.</p>";
+      extra += "<p>" + L( "A csillagokat még nem tettük vissza, ezek külön képen vannak.", "The stars have not been put back; they are in a separate image." ) + "</p>";
    if ( state.starless )
-      hkShow( state.starless, baseId + "_csillagtalan" );
+      hkShow( state.starless, baseId + L( "_csillagtalan", "_starless" ) );
    if ( state.stars )
-      hkShow( state.stars, baseId + "_csillagok" );
-   hkShow( state.win, baseId + "_kidolgozott" );
+      hkShow( state.stars, baseId + L( "_csillagok", "_stars" ) );
+   hkShow( state.win, baseId + L( "_kidolgozott", "_processed" ) );
    state.win.bringToFront();
-   ( new MessageBox( "<p>Elkészült: <b>" + state.win.mainView.id + "</b></p>" + extra +
-                     "<p>Még nincs elmentve; a File menüben mentheted. Az eredeti kép változatlan.</p>",
+   ( new MessageBox( "<p>" + L( "Elkészült: <b>%1</b>", "Finished: <b>%1</b>", state.win.mainView.id ) + "</p>" + extra +
+                     "<p>" + L( "Még nincs elmentve; a File menüben mentheted. Az eredeti kép változatlan.", "It is not saved yet; save it from the File menu. The original image is unchanged." ) + "</p>",
                      HK_TITLE, StdIcon.Information, StdButton.Ok ) ).execute();
+}
+
+// Amíg a felhasználó nem választott nyelvet, a hibaüzenet mindkét nyelven megjelenik.
+function hkBoth( text )
+{
+   if ( hkLangChosen || !( text instanceof HKText ) )
+      return String( text );
+   let saved = hkLang;
+   try
+   {
+      return [ "hu", "en" ].map( l => {
+         hkLang = l;
+         return "<p>" + text + "</p>";
+      } ).join( "" );
+   }
+   finally
+   {
+      hkLang = saved;
+   }
 }
 
 function hkError( text )
 {
-   ( new MessageBox( text, HK_TITLE, StdIcon.Error, StdButton.Ok ) ).execute();
+   ( new MessageBox( hkBoth( text ), HK_TITLE, StdIcon.Error, StdButton.Ok ) ).execute();
 }
 
 function hkAsk( text )
 {
-   return ( new MessageBox( text, HK_TITLE, StdIcon.Question, StdButton.Yes, StdButton.No ) ).execute() == StdButton.Yes;
+   return ( new MessageBox( hkBoth( text ), HK_TITLE, StdIcon.Question, StdButton.Yes, StdButton.No ) ).execute() == StdButton.Yes;
 }
 
 function hkMain()
 {
    CoreApplication.ensureMinimumVersion( 1, 9, 4 );
+   hkLoadLanguage();
 
    let src = ImageWindow.activeWindow;
    if ( !src || src.isNull )
-      return hkError( "Nincs megnyitott kép. Nyisd meg a mono mastert, és indítsd újra a scriptet." );
+      return hkError( L( "Nincs megnyitott kép. Nyisd meg a mono mastert, és indítsd újra a scriptet.", "No image is open. Open the mono master and start the script again." ) );
    if ( src.mainView.image.numberOfChannels != 1 )
-      return hkError( "Ez színes kép. A script egyetlen mono képpel dolgozik, például H-alfa, OIII, SII vagy luminancia." );
+      return hkError( L( "Ez színes kép. A script egyetlen mono képpel dolgozik, például H-alfa, OIII, SII vagy luminancia.", "This is a color image. The script works with a single mono image, such as H-alpha, OIII, SII or luminance." ) );
 
    let missing = [];
    for ( let t of [ [ "BlurXTerminator", () => new BlurXTerminator ],
@@ -1027,10 +1150,10 @@ function hkMain()
          missing.push( t[0] );
       }
    if ( missing.length > 0 )
-      return hkError( "Nem találom ezt a kiegészítőt: " + missing.join( ", " ) );
+      return hkError( L( "Nem találom ezt a kiegészítőt: %1", "Cannot find this add-on: %1", missing.join( ", " ) ) );
 
    if ( src.mainView.image.median() > 0.10 &&
-        !hkAsk( "Ez a kép már nyújtottnak látszik, a script viszont lineáris képre készült. Folytassam így is?" ) )
+        !hkAsk( L( "Ez a kép már nyújtottnak látszik, a script viszont lineáris képre készült. Folytassam így is?", "This image already looks stretched, but the script is made for linear images. Continue anyway?" ) ) )
       return;
 
    let baseId = src.mainView.id;
@@ -1057,8 +1180,8 @@ function hkMain()
             console.criticalln( "<end><cbr>*** " + hkSteps[i].nev + ": " + e );
             // A nyújtás nélkül a későbbi lépéseknek nincs értelme.
             if ( hkSteps[i].stretches ||
-                 !hkAsk( "<p>Hiba ennél a lépésnél: " + hkSteps[i].nev + "</p><p>" + e +
-                         "</p><p>Kihagyjam, és menjek tovább?</p>" ) )
+                 !hkAsk( L( "<p>Hiba ennél a lépésnél: %1</p><p>%2</p><p>Kihagyjam, és menjek tovább?</p>",
+                            "<p>Error in this step: %1</p><p>%2</p><p>Skip it and continue?</p>", hkSteps[i].nev, e ) ) )
                throw e;
             r = { action: "skip" };
          }
@@ -1072,7 +1195,7 @@ function hkMain()
          else if ( r.action == "skip" )
          {
             history.push( { i: i, state: state } );
-            state = Object.assign( {}, state, { log: state.log.concat( [ hkSteps[i].nev + ": kihagyva" ] ) } );
+            state = Object.assign( {}, state, { log: state.log.concat( [ L( "%1: kihagyva", "%1: skipped", hkSteps[i].nev ) ] ) } );
             ++i;
          }
          else if ( r.action == "back" )
@@ -1086,7 +1209,7 @@ function hkMain()
             break;
          else   // Mégsem, vagy bezárt ablak
          {
-            if ( hkAsk( "Biztosan kilépsz? Az eddigi választásaid elvesznek, az eredeti kép változatlan marad." ) )
+            if ( hkAsk( L( "Biztosan kilépsz? Az eddigi választásaid elvesznek, az eredeti kép változatlan marad.", "Do you really want to quit? Your choices so far will be lost; the original image stays unchanged." ) ) )
                return;
          }
       }
@@ -1095,7 +1218,8 @@ function hkMain()
    catch ( e )
    {
       console.criticalln( "<end><cbr>*** " + e );
-      hkError( "<p>A script leállt:</p><p>" + e + "</p><p>Az eredeti kép változatlan.</p>" );
+      hkError( L( "<p>A script leállt:</p><p>%1</p><p>Az eredeti kép változatlan.</p>",
+                  "<p>The script stopped:</p><p>%1</p><p>The original image is unchanged.</p>", e ) );
    }
    finally
    {

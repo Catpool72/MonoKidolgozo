@@ -33,7 +33,7 @@ Töltsd le a [GuidedMonoProcessing.js](GuidedMonoProcessing.js) fájlt (Download
 
 ### Használat
 
-Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scriptet. A végén mentsd el a kész képet, mert a script nem menti.
+Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scriptet. A nyelvet az ablak jobb felső sarkában válthatod (**HU / EN**), a script megjegyzi a választásodat. A végén mentsd el a kész képet, mert a script nem menti.
 
 ### A lépések
 
@@ -75,8 +75,6 @@ Nyiss egy hibajegyet az Issues fülön, és írd meg:
 A PixInsight script that guides you step by step through processing a mono image. At each step it shows 2–4 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
 
 > **Test version.** So far it has been tried on one real image only, an H-alpha Sh2-114 (10" f/4.7 Newtonian, ASI1600MM). The script never modifies your original image.
->
-> **The user interface is in Hungarian.** The step table below shows what each window does.
 
 ### Requirements
 
@@ -103,25 +101,25 @@ Download [GuidedMonoProcessing.js](GuidedMonoProcessing.js) (Download raw file) 
 
 ### Using it
 
-Open the linear master, make it the active image and start the script. Save the finished image at the end, because the script does not save it.
+Open the linear master, make it the active image and start the script. It starts in Hungarian: click **EN** in the top right corner of the window to switch to English. The script remembers your choice.
+
+Save the finished image at the end, because the script does not save it.
 
 ### Steps
 
-| # | Window title | What it does | PixInsight process |
-|---|---|---|---|
-| 1 | Szélek levágása | Crop the edges | Crop |
-| 2 | Élesítés | Sharpening | BlurXTerminator |
-| 3 | Csillagok leválasztása | Star removal | StarXTerminator, PixelMath |
-| 4 | Háttér kiegyenlítése | Gradient removal | GradientCorrection |
-| 5 | Zajszűrés | Noise reduction | NoiseXTerminator |
-| 6 | Nyújtás | Stretch | HistogramTransformation, CurvesTransformation if needed |
-| 7 | Fényes részek visszahúzása | Highlight compression | HDRMultiscaleTransform |
-| 8 | Helyi kontraszt | Local contrast | LocalHistogramEqualization |
-| 9 | Végső kontraszt | Final contrast | CurvesTransformation |
-| 10 | Utolsó zajszűrés | Final noise reduction | NoiseXTerminator |
-| 11 | Csillagok visszatétele | Star recombination | HistogramTransformation, PixelMath |
-
-**Buttons:** Ezt választom = choose this one, (javasolt) = recommended, Vissza az előző lépéshez = back, Lépés kihagyása = skip this step, Befejezés itt = finish here, Mégsem = cancel.
+| # | Step | PixInsight process |
+|---|---|---|
+| 1 | Crop edges | Crop |
+| 2 | Sharpening | BlurXTerminator |
+| 3 | Star removal | StarXTerminator, PixelMath |
+| 4 | Gradient removal | GradientCorrection |
+| 5 | Noise reduction | NoiseXTerminator |
+| 6 | Stretch | HistogramTransformation, CurvesTransformation if needed |
+| 7 | Highlight compression | HDRMultiscaleTransform |
+| 8 | Local contrast | LocalHistogramEqualization |
+| 9 | Final contrast | CurvesTransformation |
+| 10 | Final noise reduction | NoiseXTerminator |
+| 11 | Star recombination | HistogramTransformation, PixelMath |
 
 You can go back at any time and skip any step except the stretch. Zoom with the mouse wheel and drag to pan; all variants move together. The sharpening and noise reduction variants are computed on a crop, and the one you choose is then applied to the full image.
 
@@ -131,7 +129,7 @@ Open an issue and include:
 
 - your PixInsight version
 - the red lines from the process console
-- the "A választásaid" (your choices) list printed at the end of the console
+- the "Your choices" list printed at the end of the console
 - the filter and the target
 
 ### Credits
