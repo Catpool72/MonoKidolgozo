@@ -13,9 +13,9 @@ Két PixInsight script, amelyek lépésről lépésre végigvezetnek egy kép ki
 - **Guided Mono Processing**: mono képekhez (H-alfa, OIII, SII, luminancia vagy más szűrő)
 - **Guided OSC Processing**: színes kamera (OSC) képeihez, szélessávú vagy kétsávos szűrővel
 
-Minden lépésnél 2–4 változatot mutat egymás mellett, megjelöli, melyiket javasolja, és leírja, miért. Te választasz, a script megy tovább.
+Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket javasolja, és leírja, miért. Te választasz, a script megy tovább.
 
-> **Tesztváltozat.** Valódi képen a mono scriptet eddig egy H-alfa Sh2-114 felvételen (254/1200 Newton, ASI1600MM), az OSC scriptet két ködfelvételen, köztük az IC 1795-ön próbáltuk. Az eredeti képhez a script nem nyúl.
+> **Tesztváltozat.** Valódi képen a mono scriptet eddig egy H-alfa Sh2-114 felvételen (254/1200 Newton, ASI1600MM), az OSC scriptet három ködfelvételen, köztük az IC 1795-ön és az M42-n próbáltuk. Az eredeti képhez a script nem nyúl.
 
 ### Ami kell hozzá
 
@@ -77,12 +77,13 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 | 6 | Háttér kiegyenlítése | GradientCorrection |
 | 7 | Zajszűrés | NoiseXTerminator |
 | 8 | Nyújtás | HistogramTransformation, szükség esetén CurvesTransformation |
-| 9 | Fényes részek visszahúzása | HDRMultiscaleTransform |
-| 10 | Helyi kontraszt | LocalHistogramEqualization |
-| 11 | Végső kontraszt | CurvesTransformation |
-| 12 | Telítettség | CurvesTransformation |
-| 13 | Utolsó zajszűrés | NoiseXTerminator |
-| 14 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
+| 9 | Fényes részek visszahúzása | CurvesTransformation vagy HDRMultiscaleTransform |
+| 10 | Porfelhők kiemelése | CurvesTransformation |
+| 11 | Helyi kontraszt | LocalHistogramEqualization |
+| 12 | Végső kontraszt | CurvesTransformation |
+| 13 | Telítettség | CurvesTransformation |
+| 14 | Utolsó zajszűrés | NoiseXTerminator |
+| 15 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
 
 **Színkalibráció:** az SPCC szélessávú és kétsávos (H-alfa + OIII) módban is lefut, és a script azt javasolja, amelyik jobban illik a csillagokhoz. Ha a kép asztrometriai megoldása hibás, az SPCC eredményét elveti, és az ImageSolver újrafuttatását kéri. A szélessávú mód Sony színes szenzorral számol; más szenzorhoz a fájl elején a `spccSzurok` sort kell átírni.
 
@@ -118,9 +119,9 @@ Two PixInsight scripts that guide you step by step through processing an image:
 - **Guided Mono Processing**: for mono images (H-alpha, OIII, SII, luminance or any other filter)
 - **Guided OSC Processing**: for one-shot-color (OSC) images, broadband or dual-band
 
-At each step it shows 2–4 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
+At each step it shows 2–5 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
 
-> **Test version.** On real data, the mono script has so far been tried on an H-alpha image of Sh2-114 (10" f/4.7 Newtonian, ASI1600MM) and the OSC script on two nebula images, including IC 1795. The scripts never modify your original image.
+> **Test version.** On real data, the mono script has so far been tried on an H-alpha image of Sh2-114 (10" f/4.7 Newtonian, ASI1600MM) and the OSC script on three nebula images, including IC 1795 and M42. The scripts never modify your original image.
 
 ### Requirements
 
@@ -184,12 +185,13 @@ Save the finished image at the end, because the script does not save it.
 | 6 | Gradient removal | GradientCorrection |
 | 7 | Noise reduction | NoiseXTerminator |
 | 8 | Stretch | HistogramTransformation, CurvesTransformation if needed |
-| 9 | Highlight compression | HDRMultiscaleTransform |
-| 10 | Local contrast | LocalHistogramEqualization |
-| 11 | Final contrast | CurvesTransformation |
-| 12 | Saturation | CurvesTransformation |
-| 13 | Final noise reduction | NoiseXTerminator |
-| 14 | Star recombination | HistogramTransformation, SCNR, PixelMath |
+| 9 | Highlight compression | CurvesTransformation or HDRMultiscaleTransform |
+| 10 | Dust and faint detail | CurvesTransformation |
+| 11 | Local contrast | LocalHistogramEqualization |
+| 12 | Final contrast | CurvesTransformation |
+| 13 | Saturation | CurvesTransformation |
+| 14 | Final noise reduction | NoiseXTerminator |
+| 15 | Star recombination | HistogramTransformation, SCNR, PixelMath |
 
 **Color calibration:** SPCC runs in both broadband and dual-band (H-alpha + OIII) mode, and the script recommends the one that fits the stars better. If the astrometric solution of the image is wrong, it rejects the SPCC result and asks you to run ImageSolver again. Broadband mode assumes a Sony color sensor; for other sensors, edit the `spccSzurok` line at the top of the file.
 
