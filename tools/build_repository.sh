@@ -35,11 +35,13 @@ add() {   # name, title, description
 }
 add GuidedMonoProcessing "Guided Mono Processing" "Guided step-by-step processing of a linear mono image with side-by-side variants."
 add GuidedOSCProcessing "Guided OSC Processing" "Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants."
+add GuidedMultichannelProcessing "Guided Multichannel Processing" "Guided step-by-step processing of linear narrowband masters (H-alpha, SII, OIII), with optional RGB stars."
+add GuidedStarRecombination "Guided Star Recombination" "Puts linear RGB stars back onto a finished starless image, with side-by-side variants."
 cat > repository/updates.xri <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <xri version="1.0">
    <description>
-      <p>Guided Mono Processing and Guided OSC Processing - PixInsight script repository by Catpool72.</p>
+      <p>Guided Mono, OSC and Multichannel Processing - PixInsight script repository by Catpool72.</p>
       <p>https://github.com/Catpool72/MonoKidolgozo</p>
    </description>
    <platform os="all" arch="noarch" version="1.9.4:1.9.9">

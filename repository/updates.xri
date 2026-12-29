@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <xri version="1.0">
    <description>
-      <p>Guided Mono Processing and Guided OSC Processing - PixInsight script repository by Catpool72.</p>
+      <p>Guided Mono, OSC and Multichannel Processing - PixInsight script repository by Catpool72.</p>
       <p>https://github.com/Catpool72/MonoKidolgozo</p>
    </description>
    <platform os="all" arch="noarch" version="1.9.4:1.9.9">
@@ -17,6 +17,22 @@
          <title>Guided OSC Processing 1.10</title>
          <description>
             <p>Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants. The user interface is available in Hungarian and English.</p>
+            <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
+            <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
+         </description>
+      </package>
+      <package fileName="202612291911-GuidedMultichannelProcessing.zip" sha1="49cffd3da8bc0c333b28c05279733bbe10f30fe0" type="script" releaseDate="202612291911">
+         <title>Guided Multichannel Processing 1.12</title>
+         <description>
+            <p>Guided step-by-step processing of linear narrowband masters (H-alpha, SII, OIII), with optional RGB stars. The user interface is available in Hungarian and English.</p>
+            <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
+            <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
+         </description>
+      </package>
+      <package fileName="202612291911-GuidedStarRecombination.zip" sha1="c8f7bff16877df378491f485d898cba5a4172635" type="script" releaseDate="202612291911">
+         <title>Guided Star Recombination 1.1</title>
+         <description>
+            <p>Puts linear RGB stars back onto a finished starless image, with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>

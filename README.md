@@ -1,4 +1,4 @@
-# Guided Mono Processing & Guided OSC Processing
+# Guided Processing – Mono, OSC, Multichannel
 
 **[Magyar](#magyar) | [English](#english)**
 
@@ -8,20 +8,23 @@
 
 *A mono script élesítési lépése: Sh2-114, H-alfa*
 
-Két PixInsight script, amelyek lépésről lépésre végigvezetnek egy kép kidolgozásán:
+PixInsight scriptek, amelyek lépésről lépésre végigvezetnek egy kép kidolgozásán:
 
 - **Guided Mono Processing**: mono képekhez (H-alfa, OIII, SII, luminancia vagy más szűrő)
 - **Guided OSC Processing**: színes kamera (OSC) képeihez, szélessávú vagy kétsávos szűrővel
+- **Guided Multichannel Processing**: több keskenysávú szűrő képeihez: H-alfa + SII + OIII, H-alfa + OIII vagy H-alfa + SII, ha van, RGB csillagokkal
+- **Guided Star Recombination**: kis kiegészítő, amely egy csillagtalan kész képre teszi vissza az RGB csillagokat
 
 Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket javasolja, és leírja, miért. Te választasz, a script megy tovább.
 
-> **Tesztváltozat.** Valódi képen a mono scriptet eddig egy H-alfa Sh2-114 felvételen (254/1200 Newton, ASI1600MM), az OSC scriptet három ködfelvételen, köztük az IC 1795-ön és az M42-n próbáltuk. Az eredeti képhez a script nem nyúl.
+> **Tesztváltozat.** Valódi képen a mono scriptet eddig egy H-alfa Sh2-114 felvételen (254/1200 Newton, ASI1600MM), az OSC scriptet három ködfelvételen, köztük az IC 1795-ön és az M42-n, a többcsatornás scriptet két célponton (Sh2-171 és Sh2-114) próbáltuk. Az eredeti képhez a scriptek nem nyúlnak.
 
 ### Ami kell hozzá
 
 - PixInsight 1.9.4 vagy újabb
 - BlurXTerminator, NoiseXTerminator és StarXTerminator
 - egy lineáris (még nem nyújtott) master: mono, illetve az OSC scripthez debayerezett színes
+- a többcsatornás scripthez legalább két lineáris, egymásra regisztrált, azonos méretű mono master: H-alfa, és mellé SII vagy OIII
 - az OSC script SPCC-kalibrációjához asztrometriai megoldás a képen (ImageSolver) és telepített Gaia DR3/SP adatbázis. Ezek nélkül egyszerűbb színkalibrációval fut.
 
 ### Telepítés PixInsightból (ajánlott)
@@ -33,17 +36,17 @@ Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket
 
 3. **OK**, majd **Resources > Updates > Check for Updates**.
 4. Fogadd el a frissítést, és indítsd újra a PixInsightot.
-5. A két script itt lesz: **Script > Utilities > Guided Processing**.
+5. A scriptek itt lesznek: **Script > Utilities > Guided Processing**.
 
 A tároló nincs aláírva, ezért a PixInsight letöltés előtt figyelmeztet. Ez várható. Az új változatokat később ugyanígy, a Check for Updates kínálja fel.
 
 ### Használat telepítés nélkül
 
-Töltsd le a [GuidedMonoProcessing.js](GuidedMonoProcessing.js) vagy a [GuidedOSCProcessing.js](GuidedOSCProcessing.js) fájlt (Download raw file), majd indítsd a **Script > Execute Script File** ponttal.
+Töltsd le a kívánt fájlt (Download raw file): [GuidedMonoProcessing.js](GuidedMonoProcessing.js), [GuidedOSCProcessing.js](GuidedOSCProcessing.js), [GuidedMultichannelProcessing.js](GuidedMultichannelProcessing.js) vagy [GuidedStarRecombination.js](GuidedStarRecombination.js), majd indítsd a **Script > Execute Script File** ponttal.
 
 ### Használat
 
-Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scriptet. A nyelvet az ablak jobb felső sarkában válthatod (**HU / EN**), a script megjegyzi a választásodat. A végén mentsd el a kész képet, mert a script nem menti.
+Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scriptet. A többcsatornás script az elején megkérdezi, melyik kép melyik szűrővel készült. A nyelvet az ablak jobb felső sarkában válthatod (**HU / EN**), a script megjegyzi a választásodat. A végén mentsd el a kész képet, mert a script nem menti.
 
 ### A mono script lépései
 
@@ -88,11 +91,52 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 
 **Színkalibráció:** az SPCC szélessávú és kétsávos (H-alfa + OIII) módban is lefut, és a script azt javasolja, amelyik jobban illik a csillagokhoz. Ha a kép asztrometriai megoldása hibás, az SPCC eredményét elveti, és az ImageSolver újrafuttatását kéri. A szélessávú mód Sony színes szenzorral számol; más szenzorhoz a fájl elején a `spccSzurok` sort kell átírni.
 
-### Mindkét scripthez
+### A többcsatornás script lépései
 
-Bármikor visszaléphetsz, és a nyújtáson kívül bármelyik lépést kihagyhatod. A képeket görgővel nagyíthatod, húzással mozgathatod, és mindegyik együtt mozog.
+![Sh2-171, a Teddy Bear-köd, SHO palettával](images/sh2-171-sho.jpg)
 
-Az élesítés és a zajszűrés változatai egy kivágaton készülnek, a kiválasztott a teljes képen fut le. Az értékeket mindkét fájl elején, a BEÁLLÍTÁSOK résznél írhatod át.
+*Sh2-171 (Teddy Bear-köd), H-alfa + SII + OIII, SHO paletta*
+
+![Sh2-114 H-alfa és SII képből, RGB csillagokkal](images/sh2-114-ha-sii.jpg)
+
+*Sh2-114, H-alfa + SII, vörös köd paletta, RGB csillagok*
+
+A részletet egy éles mono kép adja (többnyire a H-alfa), a színt a kissé elmosott csatornák, a csillagok pedig a végén, külön kerülnek vissza.
+
+| # | Lépés | PixInsight-folyamat |
+|---|---|---|
+| 1 | Szélek levágása | Crop |
+| 2 | Élesítés | BlurXTerminator |
+| 3 | Csillagok leválasztása | StarXTerminator, PixelMath |
+| 4–6 | Háttér csatornánként | GradientCorrection |
+| 7 | Zajszűrés | NoiseXTerminator |
+| 8 | Nyújtás | HistogramTransformation, szükség esetén CurvesTransformation |
+| 9 | Részletkép | PixelMath |
+| 10 | Fényes részek visszahúzása | CurvesTransformation vagy HDRMultiscaleTransform |
+| 11 | Helyi kontraszt | LocalHistogramEqualization |
+| 12 | Végső kontraszt | CurvesTransformation |
+| 13 | Porfelhők | CurvesTransformation |
+| 14 | Paletta | PixelMath |
+| 15 | Színátmenet kiegyenlítése | GradientCorrection |
+| 16 | Zöld elszíneződés | SCNR |
+| 17 | Lila elszíneződés | Invert, SCNR |
+| 18 | Por és háttér színe | ColorSaturation vagy CurvesTransformation |
+| 19 | Színek elmosása | Convolution |
+| 20 | Egyesítés és telítettség | LRGBCombination, CurvesTransformation |
+| 21 | Utolsó zajszűrés | NoiseXTerminator |
+| 22 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
+
+**Paletták:** három csatornával SHO, Foraxx, HSO és HOO; H-alfa + OIII képből HOO és dinamikus HOO; H-alfa + SII képből vörös köd, meleg vörös köd, HSS és SHH.
+
+**Háttér:** ha a köd az egész képet kitölti, a script nem tudja biztosan megkülönböztetni a háttértől. Ezeknél a lépéseknél a saját szemednek higgy.
+
+**Guided Star Recombination:** nyisd meg a csillagtalan kész képet (`_kidolgozott` vagy `_processed` végű név) és a lineáris RGB csillagképet (`_csillagok_RGB` vagy `_stars_RGB` végű név). Ezeket a többcsatornás script nyitja meg, ha a csillagok előtt a „Befejezés itt” gombot nyomod.
+
+### Mindegyik scripthez
+
+Bármikor visszaléphetsz, és a nyújtáson (a többcsatornásnál a részletkép, a paletta és az egyesítés lépésén is) kívül bármelyik lépést kihagyhatod. A képeket görgővel nagyíthatod, húzással mozgathatod, és mindegyik együtt mozog.
+
+Az élesítés és a zajszűrés változatai egy kivágaton készülnek, a kiválasztott a teljes képen fut le. Az értékeket a fájlok elején, a BEÁLLÍTÁSOK résznél írhatod át.
 
 ### Hibajelzés
 
@@ -115,20 +159,23 @@ Nyiss egy hibajegyet az Issues fülön, és írd meg:
 
 *The sharpening step of the mono script: Sh2-114, H-alpha*
 
-Two PixInsight scripts that guide you step by step through processing an image:
+PixInsight scripts that guide you step by step through processing an image:
 
 - **Guided Mono Processing**: for mono images (H-alpha, OIII, SII, luminance or any other filter)
 - **Guided OSC Processing**: for one-shot-color (OSC) images, broadband or dual-band
+- **Guided Multichannel Processing**: for several narrowband filters: H-alpha + SII + OIII, H-alpha + OIII or H-alpha + SII, with optional RGB stars
+- **Guided Star Recombination**: a small helper that puts RGB stars back onto a finished starless image
 
 At each step it shows 2–5 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
 
-> **Test version.** On real data, the mono script has so far been tried on an H-alpha image of Sh2-114 (10" f/4.7 Newtonian, ASI1600MM) and the OSC script on three nebula images, including IC 1795 and M42. The scripts never modify your original image.
+> **Test version.** On real data, the mono script has so far been tried on an H-alpha image of Sh2-114 (10" f/4.7 Newtonian, ASI1600MM) the OSC script on three nebula images, including IC 1795 and M42, and the multichannel script on two targets (Sh2-171 and Sh2-114). The scripts never modify your original image.
 
 ### Requirements
 
 - PixInsight 1.9.4 or newer
 - BlurXTerminator, NoiseXTerminator and StarXTerminator
 - a linear (unstretched) master: mono, or debayered color for the OSC script
+- for the multichannel script, at least two linear, registered mono masters of the same size: H-alpha plus SII or OIII
 - for SPCC in the OSC script, an astrometric solution (ImageSolver) and an installed Gaia DR3/SP database. Without them it falls back to a simpler color calibration.
 
 ### Installing from PixInsight (recommended)
@@ -140,17 +187,17 @@ At each step it shows 2–5 variants side by side, marks the one it recommends a
 
 3. Click **OK**, then run **Resources > Updates > Check for Updates**.
 4. Apply the update and restart PixInsight.
-5. Both scripts appear under **Script > Utilities > Guided Processing**.
+5. The scripts appear under **Script > Utilities > Guided Processing**.
 
 The repository is unsigned, so PixInsight shows a warning before downloading. This is expected. Check for Updates will also offer later versions.
 
 ### Running without installing
 
-Download [GuidedMonoProcessing.js](GuidedMonoProcessing.js) or [GuidedOSCProcessing.js](GuidedOSCProcessing.js) (Download raw file) and run it with **Script > Execute Script File**.
+Download [GuidedMonoProcessing.js](GuidedMonoProcessing.js), [GuidedOSCProcessing.js](GuidedOSCProcessing.js), [GuidedMultichannelProcessing.js](GuidedMultichannelProcessing.js) or [GuidedStarRecombination.js](GuidedStarRecombination.js) (Download raw file) and run it with **Script > Execute Script File**.
 
 ### Using it
 
-Open the linear master, make it the active image and start the script. It starts in Hungarian: click **EN** in the top right corner of the window to switch to English. The script remembers your choice.
+Open the linear master, make it the active image and start the script. The multichannel script first asks which image was taken with which filter. It starts in Hungarian: click **EN** in the top right corner of the window to switch to English. The script remembers your choice.
 
 Save the finished image at the end, because the script does not save it.
 
@@ -197,9 +244,50 @@ Save the finished image at the end, because the script does not save it.
 
 **Color calibration:** SPCC runs in both broadband and dual-band (H-alpha + OIII) mode, and the script recommends the one that fits the stars better. If the astrometric solution of the image is wrong, it rejects the SPCC result and asks you to run ImageSolver again. Broadband mode assumes a Sony color sensor; for other sensors, edit the `spccSzurok` line at the top of the file.
 
-### Both scripts
+### Steps of the multichannel script
 
-You can go back at any time and skip any step except the stretch. Zoom with the mouse wheel and drag to pan; all variants move together. The sharpening and noise reduction variants are computed on a crop, and the one you choose is then applied to the full image.
+![Sh2-171, the Teddy Bear Nebula, in the SHO palette](images/sh2-171-sho.jpg)
+
+*Sh2-171 (Teddy Bear Nebula), H-alpha + SII + OIII, SHO palette*
+
+![Sh2-114 from H-alpha and SII with RGB stars](images/sh2-114-ha-sii.jpg)
+
+*Sh2-114, H-alpha + SII, red nebula palette, RGB stars*
+
+A sharp mono image (usually H-alpha) provides the detail, slightly blurred channels provide the color, and the stars are added back separately at the end.
+
+| # | Step | PixInsight process |
+|---|---|---|
+| 1 | Crop edges | Crop |
+| 2 | Sharpening | BlurXTerminator |
+| 3 | Star removal | StarXTerminator, PixelMath |
+| 4–6 | Background, per channel | GradientCorrection |
+| 7 | Noise reduction | NoiseXTerminator |
+| 8 | Stretch | HistogramTransformation, CurvesTransformation if needed |
+| 9 | Detail image | PixelMath |
+| 10 | Highlight compression | CurvesTransformation or HDRMultiscaleTransform |
+| 11 | Local contrast | LocalHistogramEqualization |
+| 12 | Final contrast | CurvesTransformation |
+| 13 | Dust clouds | CurvesTransformation |
+| 14 | Palette | PixelMath |
+| 15 | Color gradient removal | GradientCorrection |
+| 16 | Green cast | SCNR |
+| 17 | Magenta cast | Invert, SCNR |
+| 18 | Dust and background tone | ColorSaturation or CurvesTransformation |
+| 19 | Color blur | Convolution |
+| 20 | Combination and saturation | LRGBCombination, CurvesTransformation |
+| 21 | Final noise reduction | NoiseXTerminator |
+| 22 | Star recombination | HistogramTransformation, SCNR, PixelMath |
+
+**Palettes:** SHO, Foraxx, HSO and HOO with three channels; HOO and dynamic HOO from H-alpha + OIII; red nebula, warm red nebula, HSS and SHH from H-alpha + SII.
+
+**Background:** when the nebula fills the whole frame, the script cannot reliably tell it from the background. Trust your own eyes in these steps.
+
+**Guided Star Recombination:** open the finished starless image (name ending in `_processed`) and the linear RGB star image (name ending in `_stars_RGB`). The multichannel script opens both if you click "Finish here" before the star step.
+
+### All scripts
+
+You can go back at any time and skip any step except the stretch (in the multichannel script, also except the detail image, palette and combination steps). Zoom with the mouse wheel and drag to pan; all variants move together. The sharpening and noise reduction variants are computed on a crop, and the one you choose is then applied to the full image.
 
 ### Reporting problems
 
