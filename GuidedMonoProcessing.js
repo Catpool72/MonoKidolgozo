@@ -16,11 +16,11 @@
 
 #engine v8
 
-#feature-id    GuidedMonoProcessing : Utilities > GuidedMonoProcessing
+#feature-id    GuidedMonoProcessing : Utilities > Guided Processing > Guided Mono Processing
 #feature-info  Guided step-by-step processing of a linear mono image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided Mono Processing";
-var HK_VERSION = "1.11";
+var HK_VERSION = "1.12";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
