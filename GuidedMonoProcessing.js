@@ -20,7 +20,7 @@
 #feature-info  Guided step-by-step processing of a linear mono image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided Mono Processing";
-var HK_VERSION = "1.12";
+var HK_VERSION = "1.13";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -101,7 +101,13 @@ var HK = {
    noisex:   [ 0.50, 0.70, 0.85 ],   // zajszűrés a lineáris, csillagtalan képen
    // Nyújtás: [ a háttér (medián) célszintje, a legfényesebb 1% határának célszintje ]
    nyujtas:  [ [ 0.14, 0.46 ], [ 0.17, 0.55 ], [ 0.21, 0.63 ] ],
+   // Fényes részek görbével: [ bemenet, kimenet ] pontok, enyhe és erős változat
+   csucs: [
+      [ [ 0, 0 ], [ 0.45, 0.45 ], [ 0.62, 0.60 ], [ 0.78, 0.71 ], [ 0.90, 0.79 ], [ 0.97, 0.87 ], [ 1, 0.96 ] ],
+      [ [ 0, 0 ], [ 0.40, 0.40 ], [ 0.58, 0.55 ], [ 0.75, 0.65 ], [ 0.88, 0.71 ], [ 0.96, 0.79 ], [ 1, 0.92 ] ]
+   ],
    hdr:      [ 8, 6 ],               // HDRMultiscaleTransform rétegszám
+   por:      [ 0.50, 1.00 ],         // porfelhők kiemelése: 1 = teljes, 0,5 = fele annyi
    lhe:      [ 0.25, 0.50 ],         // LocalHistogramEqualization mértéke
    vegsoZaj: [ 0.10, 0.35, 0.70 ],   // zajszűrés a nyújtott képen
    csillag:  [ 10, 5, 2.5 ]          // nagyobb szám = visszafogottabb csillagok
@@ -566,10 +572,19 @@ var hkSteps = [
 },
 {
    nev: L( "Fényes részek visszahúzása", "Highlight compression" ),
-   mit: L( "HDRMultiscaleTransform: részletet hoz vissza a köd legfényesebb részén.", "HDRMultiscaleTransform: recovers detail in the brightest part of the nebula." ),
+   mit: L( "A görbe egyenletesen sötétíti a legfényesebb részt. A HDRMultiscaleTransform helyi részletet is kiemel, de a nagyon fényes magot eltorzíthatja.", "The curve darkens the brightest part evenly. HDRMultiscaleTransform also brings out local detail, but can distort a very bright core." ),
    variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop } ].concat(
+      HK.csucs.map( ( k, i ) => ( {
+         nev: i == 0 ? L( "Görbe, enyhe", "Curve, mild" ) : L( "Görbe, erős", "Curve, strong" ),
+         leiras: L( "CurvesTransformation", "CurvesTransformation" ),
+         run: win => {
+            let P = new CurvesTransformation;
+            P.K = k;
+            hkExecute( P, win );
+         }
+      } ) ),
       HK.hdr.map( ( n, i ) => ( {
-         nev: i == 0 ? L( "Enyhe", "Mild" ) : L( "Erősebb", "Stronger" ),
+         nev: i == 0 ? L( "HDR, közepes", "HDR, medium" ) : L( "HDR, erős", "HDR, strong" ),
          leiras: L( "%1 réteg", "%1 layers", n ),
          run: win => {
             let P = new HDRMultiscaleTransform;
@@ -580,10 +595,30 @@ var hkSteps = [
             hkExecute( P, win );
          }
       } ) ) ),
-   suggest: M => ( {
-      index: 1,
-      miert: ( M.p995 > 0.80 ) ? L( "a legfényesebb részek közel vannak a beégéshez", "the brightest parts are close to burning out" ) : L( "részletesebb lesz a köd legfényesebb része, és a kép nem lesz lapos", "the brightest part of the nebula gains detail and the image does not look flat" )
-   } )
+   suggest: M => ( M.p995 > 0.90 )
+      ? { index: 2, miert: L( "a mag majdnem beég. A görbe visszahozza, és nem csinál benne sötét foltot, mint a HDR", "the core is almost burnt out. The curve recovers it without creating dark patches the way HDR does" ) }
+      : { index: 3, miert: ( M.p995 > 0.80 ) ? L( "a legfényesebb részek közel vannak a beégéshez", "the brightest parts are close to burning out" ) : L( "részletesebb lesz a köd legfényesebb része, és a kép nem lesz lapos", "the brightest part of the nebula gains detail and the image does not look flat" ) }
+},
+{
+   nev: L( "Porfelhők kiemelése", "Dust and faint detail" ),
+   mit: L( "CurvesTransformation: világosítja a halvány porfelhőket, a hátteret és a fényes ködöt közben szinte a helyén hagyja.", "CurvesTransformation: brightens faint dust clouds while leaving the background and the bright nebula almost unchanged." ),
+   variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop } ].concat(
+      HK.por.map( ( a, i ) => ( {
+         nev: i == 0 ? L( "Enyhe", "Mild" ) : L( "Erős", "Strong" ),
+         leiras: i == 0 ? L( "Kicsit világosabb porfelhők.", "Slightly brighter dust." ) : L( "Határozottan kijönnek a porfelhők.", "The dust stands out clearly." ),
+         run: ( win, state, result ) => {
+            // A görbe a kép saját hátteréhez igazodik.
+            let b = Math.min( 0.30, Math.max( 0.02, hkMeasure( state.win.mainView.image ).p05 ) );
+            let P = new CurvesTransformation;
+            P.K = [ [ 0, 0 ], [ b, b + 0.008*a ], [ b + 0.04, b + 0.04 + 0.033*a ], [ b + 0.10, b + 0.10 + 0.088*a ],
+                    [ b + 0.22, b + 0.22 + 0.090*a ], [ b + 0.40, b + 0.40 + 0.042*a ], [ 1, 1 ] ];
+            hkExecute( P, win );
+            result.dust = true;
+         }
+      } ) ) ),
+   suggest: ( M, state ) => state.broadband
+      ? { index: 2, miert: L( "szélessávú szűrőnél így látszanak jól a porfelhők. Ha nincs por a képen, vagy zajos a háttér, válaszd a változatlant", "with a broadband filter this makes the dust clouds show well. If there is no dust in the image or the background is noisy, choose unchanged" ) }
+      : { index: 0, miert: L( "keskenysávú képen a por alig látszik. Luminancia vagy RGB szűrős képnél próbáld az erőset", "dust is hardly visible in narrowband images. For luminance or RGB filter data, try the strong one" ) }
 },
 {
    nev: L( "Helyi kontraszt", "Local contrast" ),
@@ -617,7 +652,9 @@ var hkSteps = [
             hkExecute( P, win );
          }
       } ) ) ),
-   suggest: M => ( M.med < 0.07 )
+   suggest: ( M, state ) => state.dust
+      ? { index: 0, miert: L( "ez a görbe visszasötétítené az előbb kiemelt porfelhőket", "this curve would darken the dust clouds you have just brought out" ) }
+      : ( M.med < 0.07 )
       ? { index: 0, miert: L( "a háttér már most is nagyon sötét", "the background is already very dark" ) }
       : { index: 1, miert: L( "kicsit mélyebb lesz a háttér, és jobban kiemelkedik a köd", "the background gets slightly darker and the nebula stands out more" ) }
 },
@@ -701,7 +738,7 @@ class HKPanel extends Frame
       this.shared = shared;
       this.cache = null;
       this.cacheScale = 0;
-      this.setScaledMinSize( 300, 300 );
+      this.setScaledMinSize( 230, 300 );   // öt változat is kiférjen egymás mellé
 
       this.onPaint = () => this.paint();
       this.onResize = () => this.update();
@@ -949,7 +986,7 @@ function hkDiscard( candidate, keep )
 
 function hkCompute( step, variant, state, source )
 {
-   let result = { win: hkClone( source, "HK_munka" ), stars: state.stars, stretch: state.stretch };
+   let result = { win: hkClone( source, "HK_munka" ), stars: state.stars, stretch: state.stretch, dust: state.dust, broadband: state.broadband };
    try
    {
       variant.run( result.win, state, result );
@@ -1014,12 +1051,17 @@ function hkRunStep( i, state, canBack )
          if ( !hkSteps[j].needsStars || results[suggestion.index].stars != null )
             next = hkSteps[j].nev;
 
-      let dialog = new HKDialog( { szam: i + 1, osszes: hkSteps.length, step: step, bitmaps: bitmaps,
+      let dialog;
+      do
+      {
+      dialog = new HKDialog( { szam: i + 1, osszes: hkSteps.length, step: step, bitmaps: bitmaps,
                                    variants: variants, suggestion: suggestion, next: next, canBack: canBack } );
       dialog.execute();
       choice = dialog.choice;
       for ( let p of dialog.panels )
          p.dropCache();
+      }
+      while ( choice.action == "cancel" && !hkConfirmQuit() );   // meggondolta magát: ugyanaz az ablak jön vissza
 
       if ( choice.action == "pick" )
       {
@@ -1052,6 +1094,8 @@ function hkRunStep( i, state, canBack )
       win: picked.win,
       stars: picked.stars,
       stretch: picked.stretch,
+      dust: picked.dust,
+      broadband: picked.broadband,
       linear: state.linear && !step.stretches,
       starless: step.needsStars ? state.win : null,
       starsBack: !!step.needsStars,
@@ -1126,6 +1170,18 @@ function hkAsk( text )
    return ( new MessageBox( hkBoth( text ), HK_TITLE, StdIcon.Question, StdButton.Yes, StdButton.No ) ).execute() == StdButton.Yes;
 }
 
+// Luminancia vagy színes (R, G, B) szűrő a fejléc szerint.
+function hkIsBroadband( win )
+{
+   return win.keywords.some( k => String( k.name ).trim().toUpperCase() == "FILTER" &&
+                                  /^(l|lum\w*|clear|r|g|b|red|green|blue|l-?pro|uv.?ir.*)$/i.test( String( k.value ).replace( /'/g, "" ).trim() ) );
+}
+
+function hkConfirmQuit()
+{
+   return hkAsk( L( "Biztosan kilépsz? Az eddigi választásaid elvesznek, az eredeti kép változatlan marad.", "Do you really want to quit? Your choices so far will be lost; the original image stays unchanged." ) );
+}
+
 function hkMain()
 {
    CoreApplication.ensureMinimumVersion( 1, 9, 4 );
@@ -1160,7 +1216,7 @@ function hkMain()
    let history = [];   // { i, state } - ide lehet visszalépni
    try
    {
-      let state = { win: hkClone( src, "HK_munka" ), stars: null, stretch: null,
+      let state = { win: hkClone( src, "HK_munka" ), stars: null, stretch: null, dust: false, broadband: hkIsBroadband( src ),
                     linear: true, log: [], starless: null, starsBack: false };
       let i = 0;
       while ( i < hkSteps.length )
@@ -1207,11 +1263,8 @@ function hkMain()
          }
          else if ( r.action == "stop" )
             break;
-         else   // Mégsem, vagy bezárt ablak
-         {
-            if ( hkAsk( L( "Biztosan kilépsz? Az eddigi választásaid elvesznek, az eredeti kép változatlan marad.", "Do you really want to quit? Your choices so far will be lost; the original image stays unchanged." ) ) )
-               return;
-         }
+         else   // Mégsem, vagy bezárt ablak; a kérdésre már igennel felelt
+            return;
       }
       hkFinish( state, baseId );
    }

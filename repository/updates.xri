@@ -5,8 +5,8 @@
       <p>https://github.com/Catpool72/MonoKidolgozo</p>
    </description>
    <platform os="all" arch="noarch" version="1.9.4:1.9.9">
-      <package fileName="202612290937-GuidedMonoProcessing.zip" sha1="593fedd28897501c6795c11ba95831cce2b4c4f5" type="script" releaseDate="202612290937">
-         <title>Guided Mono Processing 1.12</title>
+      <package fileName="202612291129-GuidedMonoProcessing.zip" sha1="9807a8469c671ce984ca67cfbb19bdd9bafd2c99" type="script" releaseDate="202612291129">
+         <title>Guided Mono Processing 1.13</title>
          <description>
             <p>Guided step-by-step processing of a linear mono image with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>

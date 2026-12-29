@@ -6,7 +6,7 @@
 
 ![Az élesítés lépése: három változat egymás mellett, a javasolt megjelölve](images/screenshot-hu.png)
 
-*2/11. lépés, élesítés: Sh2-114, H-alfa*
+*A mono script élesítési lépése: Sh2-114, H-alfa*
 
 Két PixInsight script, amelyek lépésről lépésre végigvezetnek egy kép kidolgozásán:
 
@@ -55,11 +55,12 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 | 4 | Háttér kiegyenlítése | GradientCorrection |
 | 5 | Zajszűrés | NoiseXTerminator |
 | 6 | Nyújtás | HistogramTransformation, szükség esetén CurvesTransformation |
-| 7 | Fényes részek visszahúzása | HDRMultiscaleTransform |
-| 8 | Helyi kontraszt | LocalHistogramEqualization |
-| 9 | Végső kontraszt | CurvesTransformation |
-| 10 | Utolsó zajszűrés | NoiseXTerminator |
-| 11 | Csillagok visszatétele | HistogramTransformation, PixelMath |
+| 7 | Fényes részek visszahúzása | CurvesTransformation vagy HDRMultiscaleTransform |
+| 8 | Porfelhők kiemelése | CurvesTransformation |
+| 9 | Helyi kontraszt | LocalHistogramEqualization |
+| 10 | Végső kontraszt | CurvesTransformation |
+| 11 | Utolsó zajszűrés | NoiseXTerminator |
+| 12 | Csillagok visszatétele | HistogramTransformation, PixelMath |
 
 ### Az OSC script lépései
 
@@ -112,7 +113,7 @@ Nyiss egy hibajegyet az Issues fülön, és írd meg:
 
 ![The sharpening step: three variants side by side, with the recommended one marked](images/screenshot-en.png)
 
-*Step 2 of 11, sharpening: Sh2-114, H-alpha*
+*The sharpening step of the mono script: Sh2-114, H-alpha*
 
 Two PixInsight scripts that guide you step by step through processing an image:
 
@@ -163,11 +164,12 @@ Save the finished image at the end, because the script does not save it.
 | 4 | Gradient removal | GradientCorrection |
 | 5 | Noise reduction | NoiseXTerminator |
 | 6 | Stretch | HistogramTransformation, CurvesTransformation if needed |
-| 7 | Highlight compression | HDRMultiscaleTransform |
-| 8 | Local contrast | LocalHistogramEqualization |
-| 9 | Final contrast | CurvesTransformation |
-| 10 | Final noise reduction | NoiseXTerminator |
-| 11 | Star recombination | HistogramTransformation, PixelMath |
+| 7 | Highlight compression | CurvesTransformation or HDRMultiscaleTransform |
+| 8 | Dust and faint detail | CurvesTransformation |
+| 9 | Local contrast | LocalHistogramEqualization |
+| 10 | Final contrast | CurvesTransformation |
+| 11 | Final noise reduction | NoiseXTerminator |
+| 12 | Star recombination | HistogramTransformation, PixelMath |
 
 ### Steps of the OSC script
 
