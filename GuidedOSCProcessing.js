@@ -12,6 +12,8 @@
 // Nincs benne pixelpótlás, retusálás vagy saját képlettel végzett keverés.
 // PixelMath csak a csillagoknál van: kivonás a leválasztáskor és szokásos
 // "screen" összeadás a visszatételkor.
+//
+// Leírás, új változatok, hibajelzés: https://github.com/Catpool72/MonoKidolgozo
 // ============================================================================
 
 #engine v8
@@ -20,7 +22,7 @@
 #feature-info  Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided OSC Processing";
-var HK_VERSION = "1.10";
+var HK_VERSION = "1.11";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -1154,6 +1156,26 @@ class HKPanel extends Frame
    }
 }
 
+// Rövid súgó és a projekt oldala.
+var HK_LINK = "https://github.com/Catpool72/MonoKidolgozo";
+
+function hkHelp()
+{
+   let yes = hkAsk( L( "<p><b>%1 %2</b></p><p>Minden lépésnél több változatot látsz egymás mellett. A script megjelöli, melyiket javasolja, de te döntesz. Görgővel nagyíthatsz, húzással mozgathatod a képeket, és bármikor visszaléphetsz.</p><p>Részletes leírás, új változatok és hibajelzés:<br/>%3</p><p>Megnyissam az oldalt a böngészőben?</p>",
+                       "<p><b>%1 %2</b></p><p>Each step shows several variants side by side. The script marks the one it recommends, but the choice is yours. Zoom with the mouse wheel, drag to pan, and go back at any time.</p><p>Documentation, new versions and problem reports:<br/>%3</p><p>Open the page in your browser?</p>",
+                       HK_TITLE, HK_VERSION, HK_LINK ) );
+   if ( !yes )
+      return;
+   try
+   {
+      Dialog.openBrowser( HK_LINK );
+   }
+   catch ( e )
+   {
+      console.warningln( "** " + L( "A böngészőt nem sikerült megnyitni. A cím: %1", "Could not open the browser. The address is: %1", HK_LINK ) );
+   }
+}
+
 class HKDialog extends Dialog
 {
    // info: { szam, osszes, step, bitmaps, variants, suggestion, next, canBack }
@@ -1259,6 +1281,11 @@ class HKDialog extends Dialog
       };
       add( L( "Vissza az előző lépéshez", "Back to previous step" ), "back", info.canBack );
       add( L( "Lépés kihagyása", "Skip this step" ), "skip", !info.step.stretches );
+      let help = new PushButton( this );
+      show( () => help.text = String( L( "Súgó", "Help" ) ) );
+      help.toolTip = HK_LINK;
+      help.onClick = () => hkHelp();
+      buttons.add( help );
       buttons.addStretch();
       add( L( "Befejezés itt", "Finish here" ), "stop", true );
       add( L( "Mégsem", "Cancel" ), "cancel", true );

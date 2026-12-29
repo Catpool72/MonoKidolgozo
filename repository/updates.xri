@@ -5,32 +5,32 @@
       <p>https://github.com/Catpool72/MonoKidolgozo</p>
    </description>
    <platform os="all" arch="noarch" version="1.9.4:1.9.9">
-      <package fileName="202612291129-GuidedMonoProcessing.zip" sha1="9807a8469c671ce984ca67cfbb19bdd9bafd2c99" type="script" releaseDate="202612291129">
-         <title>Guided Mono Processing 1.13</title>
+      <package fileName="202612292036-GuidedMonoProcessing.zip" sha1="e43a2127507c746f531d7bc1bf75f9fff737e925" type="script" releaseDate="202612292036">
+         <title>Guided Mono Processing 1.14</title>
          <description>
             <p>Guided step-by-step processing of a linear mono image with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
-      <package fileName="202612291126-GuidedOSCProcessing.zip" sha1="7191b2e210ed634656de665e10331d4421864a67" type="script" releaseDate="202612291126">
-         <title>Guided OSC Processing 1.10</title>
+      <package fileName="202612292036-GuidedOSCProcessing.zip" sha1="bfe3881447f9adaf49e49441d78249a6bd78de2d" type="script" releaseDate="202612292036">
+         <title>Guided OSC Processing 1.11</title>
          <description>
             <p>Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
-      <package fileName="202612291911-GuidedMultichannelProcessing.zip" sha1="49cffd3da8bc0c333b28c05279733bbe10f30fe0" type="script" releaseDate="202612291911">
-         <title>Guided Multichannel Processing 1.12</title>
+      <package fileName="202612292036-GuidedMultichannelProcessing.zip" sha1="ba5ea3844b5a706e6fd7c79eedec51c0550ac602" type="script" releaseDate="202612292036">
+         <title>Guided Multichannel Processing 1.13</title>
          <description>
             <p>Guided step-by-step processing of linear narrowband masters (H-alpha, SII, OIII), with optional RGB stars. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
-      <package fileName="202612291911-GuidedStarRecombination.zip" sha1="c8f7bff16877df378491f485d898cba5a4172635" type="script" releaseDate="202612291911">
-         <title>Guided Star Recombination 1.1</title>
+      <package fileName="202612292036-GuidedStarRecombination.zip" sha1="a73b24f09da616bfd505b380858d7c9ac3d919b2" type="script" releaseDate="202612292036">
+         <title>Guided Star Recombination 1.2</title>
          <description>
             <p>Puts linear RGB stars back onto a finished starless image, with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>

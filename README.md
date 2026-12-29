@@ -17,7 +17,7 @@ PixInsight scriptek, amelyek lépésről lépésre végigvezetnek egy kép kidol
 
 Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket javasolja, és leírja, miért. Te választasz, a script megy tovább.
 
-> **Tesztváltozat.** Valódi képen a mono scriptet eddig egy H-alfa Sh2-114 felvételen (254/1200 Newton, ASI1600MM), az OSC scriptet három ködfelvételen, köztük az IC 1795-ön és az M42-n, a többcsatornás scriptet két célponton (Sh2-171 és Sh2-114) próbáltuk. Az eredeti képhez a scriptek nem nyúlnak.
+> **Tesztváltozat.** Valódi képen a mono scriptet eddig egy H-alfa Sh2-114 felvételen (254/1200 Newton, ASI1600MM), az OSC scriptet három ködfelvételen, köztük az IC 1795-ön és az M42-n, a többcsatornás scriptet három célponton (Sh2-171, Sh2-114 és IC 1396A) próbáltuk. Az eredeti képhez a scriptek nem nyúlnak.
 
 ### Ami kell hozzá
 
@@ -101,6 +101,10 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 
 *Sh2-114, H-alfa + SII, vörös köd paletta, RGB csillagok*
 
+![IC 1396A, az Elefántormány-köd, SHO palettával](images/ic1396a-sho.jpg)
+
+*IC 1396A (Elefántormány-köd), H-alfa + SII + OIII, SHO paletta*
+
 A részletet egy éles mono kép adja (többnyire a H-alfa), a színt a kissé elmosott csatornák, a csillagok pedig a végén, külön kerülnek vissza.
 
 | # | Lépés | PixInsight-folyamat |
@@ -136,7 +140,7 @@ A részletet egy éles mono kép adja (többnyire a H-alfa), a színt a kissé e
 
 Bármikor visszaléphetsz, és a nyújtáson (a többcsatornásnál a részletkép, a paletta és az egyesítés lépésén is) kívül bármelyik lépést kihagyhatod. A képeket görgővel nagyíthatod, húzással mozgathatod, és mindegyik együtt mozog.
 
-Az élesítés és a zajszűrés változatai egy kivágaton készülnek, a kiválasztott a teljes képen fut le. Az értékeket a fájlok elején, a BEÁLLÍTÁSOK résznél írhatod át.
+Az élesítés és a zajszűrés változatai egy kivágaton készülnek, a kiválasztott a teljes képen fut le. A többcsatornás scriptben a kivágat helyét is megválaszthatod. A **Súgó** gomb erre az oldalra vezet. Az értékeket a fájlok elején, a BEÁLLÍTÁSOK résznél írhatod át.
 
 ### Hibajelzés
 
@@ -168,7 +172,7 @@ PixInsight scripts that guide you step by step through processing an image:
 
 At each step it shows 2–5 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
 
-> **Test version.** On real data, the mono script has so far been tried on an H-alpha image of Sh2-114 (10" f/4.7 Newtonian, ASI1600MM) the OSC script on three nebula images, including IC 1795 and M42, and the multichannel script on two targets (Sh2-171 and Sh2-114). The scripts never modify your original image.
+> **Test version.** On real data, the mono script has so far been tried on an H-alpha image of Sh2-114 (10" f/4.7 Newtonian, ASI1600MM) the OSC script on three nebula images, including IC 1795 and M42, and the multichannel script on three targets (Sh2-171, Sh2-114 and IC 1396A). The scripts never modify your original image.
 
 ### Requirements
 
@@ -254,6 +258,10 @@ Save the finished image at the end, because the script does not save it.
 
 *Sh2-114, H-alpha + SII, red nebula palette, RGB stars*
 
+![IC 1396A, the Elephant's Trunk Nebula, in the SHO palette](images/ic1396a-sho.jpg)
+
+*IC 1396A (Elephant's Trunk Nebula), H-alpha + SII + OIII, SHO palette*
+
 A sharp mono image (usually H-alpha) provides the detail, slightly blurred channels provide the color, and the stars are added back separately at the end.
 
 | # | Step | PixInsight process |
@@ -287,7 +295,7 @@ A sharp mono image (usually H-alpha) provides the detail, slightly blurred chann
 
 ### All scripts
 
-You can go back at any time and skip any step except the stretch (in the multichannel script, also except the detail image, palette and combination steps). Zoom with the mouse wheel and drag to pan; all variants move together. The sharpening and noise reduction variants are computed on a crop, and the one you choose is then applied to the full image.
+You can go back at any time and skip any step except the stretch (in the multichannel script, also except the detail image, palette and combination steps). Zoom with the mouse wheel and drag to pan; all variants move together. The sharpening and noise reduction variants are computed on a crop, and the one you choose is then applied to the full image. In the multichannel script you can also choose where the crop is taken. The **Help** button leads to this page.
 
 ### Reporting problems
 
