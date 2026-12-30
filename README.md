@@ -140,7 +140,7 @@ A részletet egy éles mono kép adja (többnyire a H-alfa), a színt a kissé e
 
 Bármikor visszaléphetsz, és a nyújtáson (a többcsatornásnál a részletkép, a paletta és az egyesítés lépésén is) kívül bármelyik lépést kihagyhatod. A képeket görgővel nagyíthatod, húzással mozgathatod, és mindegyik együtt mozog.
 
-Az élesítés és a zajszűrés változatai egy kivágaton készülnek, a kiválasztott a teljes képen fut le. A többcsatornás scriptben a kivágat helyét is megválaszthatod. A **Súgó** gomb erre az oldalra vezet. Az értékeket a fájlok elején, a BEÁLLÍTÁSOK résznél írhatod át.
+Az élesítés és a zajszűrés változatai egy kivágaton készülnek, a kiválasztott a teljes képen fut le. A többcsatornás script előtte megkérdezi, a kép melyik részén próbálja ki a változatokat: kattints oda, ami érdekel. A **Súgó** gomb erre az oldalra vezet. Az értékeket a fájlok elején, a BEÁLLÍTÁSOK résznél írhatod át.
 
 ### Hibajelzés
 
@@ -295,7 +295,7 @@ A sharp mono image (usually H-alpha) provides the detail, slightly blurred chann
 
 ### All scripts
 
-You can go back at any time and skip any step except the stretch (in the multichannel script, also except the detail image, palette and combination steps). Zoom with the mouse wheel and drag to pan; all variants move together. The sharpening and noise reduction variants are computed on a crop, and the one you choose is then applied to the full image. In the multichannel script you can also choose where the crop is taken. The **Help** button leads to this page.
+You can go back at any time and skip any step except the stretch (in the multichannel script, also except the detail image, palette and combination steps). Zoom with the mouse wheel and drag to pan; all variants move together. The sharpening and noise reduction variants are computed on a crop, and the one you choose is then applied to the full image. The multichannel script first asks which part of the image to use for the preview: click the area you are interested in. The **Help** button leads to this page.
 
 ### Reporting problems
 

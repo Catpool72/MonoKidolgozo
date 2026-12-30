@@ -24,7 +24,7 @@
 #feature-info  Guided step-by-step processing of linear narrowband masters (H-alpha, SII, OIII) with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided Multichannel Processing";
-var HK_VERSION = "1.13";
+var HK_VERSION = "1.14";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -122,6 +122,12 @@ var HK = {
    voros:    0.45,                   // H-alfa + SII: a SII súlya a vörös ködnél
    porfeny:  [ 0.30, 0.55 ],         // porfelhők világosítása
    lila:     [ 0.50, 1.00 ],         // a lila kivétele: SCNR mértéke az invertált képen
+   sarok:    0.03,                   // ekkora különbség a sarkok közt már háttérátmenet
+   sarokszin: 0.80,                  // színátmenet: ennyi részére csökkenjen a sarkok eltérése
+   atmenet:  0.06,                   // részletkép: ekkora fölénytől számít a másik csatorna
+   lilafolt: 0.03,                   // ennyi lilás képpont már zavaró
+   zajhatar: 0.003,                  // utolsó zajszűrés: efölött a közepes a javaslat
+   kitolt:   0.35,                   // a köd ennyi részt tölt ki: kevesebb csillag
    csillagRGB: [ 0.20, 0.38, 0.55, 0.72 ],   // RGB csillagok fényessége
    csillag:  [ 25, 10, 5, 2.5 ]      // nagyobb szám = visszafogottabb csillagok
 };
@@ -722,6 +728,20 @@ function hkShape( M )
    return { plane: plane/total, curved: curved/total, bowl: bowl, amplitude: Math.sqrt( curved/M.grid.length )/M.noise };
 }
 
+// Mennyire különbözik a négy sarok sötét része az előnézet nyújtásában (0-1)?
+// Ha a köd kitölti a képet, a lejtés elvész benne, a sarkokon viszont még látszik.
+function hkCornerSpread( M )
+{
+   let G = Math.sqrt( M.grids[0].length ), s = hkStretchParams( M, 0.20 ), corner = [ [], [], [], [] ];
+   M.grids[0].forEach( ( x, i ) => {
+      let a = i % G, b = Math.floor( i/G );
+      if ( ( a < 2 || a >= G - 2 ) && ( b < 3 || b >= G - 3 ) )
+         corner[( a < 2 ? 0 : 1 ) + ( b < 3 ? 0 : 2 )].push( Math.mtf( s.m, Math.max( 0, ( x - s.c0[0] )/( 1 - s.c0[0] ) ) ) );
+   } );
+   let v = corner.map( c => hkQuantile( hkSort( c ), 0.25 ) );
+   return Math.max.apply( null, v ) - Math.min.apply( null, v );
+}
+
 // Melyik oldalon van több rajzolat? A háttér átmenete sima, a köd nem: ha a világosabb
 // oldal jóval tagoltabb, mint a sötétebb, akkor az inkább köd. A mezőket ugyanúgy nyújtja,
 // ahogy az előnézet, különben a világos oldal eltérései mindig nagyobbnak látszanának.
@@ -796,7 +816,17 @@ function hkGradientStep( k, nev )
          let bowl = f.bowl > 0 && f.curved >= 0.30 && f.plane <= 0.85*f.curved;
          // A lejtés a pixelzajnál jóval kisebb is lehet, a mezők mediánján mégis jól mérhető.
          if ( f.amplitude < 0.2 || !bowl && f.plane < 0.30 )
+         {
+            let before = hkCornerSpread( M[k] );
+            if ( before > HK.sarok )
+            {
+               let left = d => good( d ) > 0 ? hkCornerSpread( hkMeasure( results[good( d )][k].mainView.image ) ) : 1;
+               let d = left( 3 ) < 0.6*left( 1 ) ? 3 : 1;   // a lejtés kíméletesebb, a teljes csak akkor kell, ha sokkal jobb
+               if ( left( d ) < 0.6*before )
+                  return { index: good( d ), miert: L( "a köd kitölti a képet, de a négy sarok nem egyforma sötét, és ez kiegyenlíti őket. Nézd meg, megmaradt-e a halvány köd", "the nebula fills the frame, but the four corners are not equally dark, and this evens them out. Check whether the faint nebulosity survives" ) };
+            }
             return { index: 0, miert: L( "nem látszik sima átmenet, a világosabb részek inkább a ködhöz tartoznak", "there is no visible smooth gradient; the brighter parts rather belong to the nebula" ) };
+         }
          if ( hkBrightSideDetail( M[k] ) > 1.45 )
          {
             let i = good( 3 );
@@ -842,6 +872,78 @@ function hkColorDrift( C, Lum )
       worst = Math.max( worst, Math.sqrt( d.reduce( ( a, v ) => a + ( v - m )*( v - m ), 0 )/d.length ) );
    }
    return worst;
+}
+
+// A négy sarok színe mennyire tér el egymástól? A csatornák különbségének legnagyobb eltérése.
+function hkCornerColor( M )
+{
+   let G = Math.sqrt( M.grids[0].length ), corner = [ [], [], [], [] ];
+   for ( let i = 0; i < G*G; ++i )
+   {
+      let a = i % G, b = Math.floor( i/G );
+      if ( ( a < 2 || a >= G - 2 ) && ( b < 2 || b >= G - 2 ) )
+         corner[( a < 2 ? 0 : 1 ) + ( b < 2 ? 0 : 2 )].push( i );
+   }
+   let worst = 0;
+   for ( let p of [ [ 0, 1 ], [ 0, 2 ], [ 1, 2 ] ] )
+   {
+      let v = corner.map( c => c.reduce( ( a, i ) => a + M.grids[p[0]][i] - M.grids[p[1]][i], 0 )/c.length );
+      worst = Math.max( worst, Math.max.apply( null, v ) - Math.min.apply( null, v ) );
+   }
+   return worst;
+}
+
+// A kép átlagos színessége: a legerősebb és a leggyengébb csatorna különbsége.
+function hkChroma( M )
+{
+   let n = M.grids[0].length, sum = 0;
+   for ( let i = 0; i < n; ++i )
+   {
+      let v = M.grids.map( g => g[i] );
+      sum += Math.max.apply( null, v ) - Math.min.apply( null, v );
+   }
+   return sum/n;
+}
+
+// Lilás képpontok aránya: a zöld a vörösnél és a kéknél is gyengébb. A tiszta kék nem számít.
+// A mezők mediánján a kis foltok elvesznek, ezért ez képpontonként, 9 pont átlagából számol.
+function hkPurple( image )
+{
+   let W = image.width, H = image.height, d = Math.max( 1, Math.round( W/2000 ) );
+   let step = Math.max( 1, Math.floor( Math.sqrt( W*H/20000 ) ) ), n = 0, hits = 0;
+   for ( let y = d; y < H - d; y += step )
+      for ( let x = d; x < W - d; x += step )
+      {
+         let v = [ 0, 1, 2 ].map( k => {
+            let s = 0;
+            for ( let j = -d; j <= d; j += d )
+               for ( let i = -d; i <= d; i += d )
+                  s += image.sample( x + i, y + j, k );
+            return s/9;
+         } );
+         ++n;
+         if ( Math.min( v[0], v[2] ) - v[1] > 0.012 )
+            ++hits;
+      }
+   return hits/n;
+}
+
+// Mekkora zajt vesz ki az egyik változat a másikhoz képest? A két kép eltérésének mediánja,
+// így a köd rajzolata nem számít zajnak.
+function hkRemoved( a, b )
+{
+   let W = a.width, H = a.height, step = Math.max( 1, Math.floor( Math.sqrt( W*H/40000 ) ) ), d = [];
+   for ( let y = 0; y < H; y += step )
+      for ( let x = 0; x < W; x += step )
+         d.push( [ 0, 1, 2 ].reduce( ( s, k ) => s + Math.abs( a.sample( x, y, k ) - b.sample( x, y, k ) ), 0 )/3 );
+   return hkQuantile( hkSort( d ), 0.5 );
+}
+
+// A kép mekkora részén van a háttérnél érezhetően fényesebb köd?
+function hkFilled( M )
+{
+   let low = hkQuantile( hkSort( M.grid.slice() ), 0.05 );
+   return M.grid.filter( v => v > 1.5*low + 0.01 ).length/M.grid.length;
 }
 
 // Mennyivel van a másik csatorna háttere a H-alfáé fölött a sötét részeken?
@@ -1038,13 +1140,19 @@ hkGradientStep( "O", L( "Háttér: OIII", "Background: OIII" ) ),
       let mix = ( work, names ) => {
          let win = hkClone( work.w.H, "HK_reszlet" );
          work.put( "L", win );
-         if ( names.length > 1 )
-            hkPixelMath( win, names.slice( 1 ).reduce( ( e, k ) => "max(" + e + ", " + work.w[k].mainView.id + " - " +
-               hkMargin( hkMeasure( work.w.H.mainView.image ), hkMeasure( work.w[k].mainView.image ) ).toFixed( 6 ) + ")", win.mainView.id ) );
+         if ( names.length < 2 )
+            return;
+         // Fokozatos átmenet: kis fölénynél alig számít a másik csatorna, így a zaja nem kerül a képbe.
+         let H = hkMeasure( work.w.H.mainView.image );
+         let gain = names.slice( 1 ).map( k => {
+            let d = "max(0, " + work.w[k].mainView.id + " - " + win.mainView.id + " - " + hkMargin( H, hkMeasure( work.w[k].mainView.image ) ).toFixed( 6 ) + ")";
+            return d + "*" + d + "/(" + d + " + " + HK.atmenet.toFixed( 2 ) + ")";
+         } ).reduce( ( a, b ) => "max(" + a + ", " + b + ")" );
+         hkPixelMath( win, win.mainView.id + " + " + gain );
       };
       let v = [ { nev: L( "Csak H-alfa", "H-alpha only" ), leiras: L( "A legélesebb és legtisztább.", "The sharpest and cleanest." ), run: work => mix( work, [ "H" ] ) } ];
       if ( state.w.O )
-         v.push( { nev: L( "H-alfa + OIII", "H-alpha + OIII" ), leiras: L( "Ahol az OIII-köd a fényesebb, azt veszi. A sötét hátteret nem emeli.", "Uses OIII where its nebulosity is brighter. Does not lift the dark background." ), run: work => mix( work, [ "H", "O" ] ) } );
+         v.push( { nev: L( "H-alfa + OIII", "H-alpha + OIII" ), leiras: L( "Ahol az OIII-köd jóval fényesebb, ott hozzáadja. Több lehet a zaj.", "Adds OIII where its nebulosity is much brighter. May add noise." ), run: work => mix( work, [ "H", "O" ] ) } );
       if ( state.w.S )
          v.push( { nev: state.w.O ? L( "Mindhárom", "All three" ) : L( "H-alfa + SII", "H-alpha + SII" ), leiras: L( "A legtöbb köd, de több zaj is.", "The most nebulosity, but more noise too." ),
                    run: work => mix( work, hkChannels( work.w ) ) } );
@@ -1053,14 +1161,18 @@ hkGradientStep( "O", L( "Háttér: OIII", "Background: OIII" ) ),
    suggest: ( M, state ) => {
       if ( state.w.O )
       {
-         // Azoknak a mezőknek az aránya, ahol az OIII a H-alfánál érezhetően fényesebb.
+         // Azoknak a mezőknek az aránya, ahol az OIII a H-alfánál jóval fényesebb.
          // A H-alfában sötét mezők nem számítanak, mert ott az OIII többnyire csak háttér.
          let margin = hkMargin( M.H, M.O ), low = hkQuantile( hkSort( M.H.grid.slice() ), 0.40 );
-         let n = M.H.grid.filter( ( h, i ) => h > low && M.O.grid[i] - margin - h > 0.03 ).length/M.H.grid.length;
-         if ( n > 0.06 )
-            return { index: 1, miert: L( "a kép kb. %1%-án az OIII fényesebb a H-alfánál, ez csak H-alfával elveszne", "in about %1% of the image OIII is brighter than H-alpha; it would be lost with H-alpha only", ( 100*n ).toFixed( 0 ) ) };
+         let n = M.H.grid.filter( ( h, i ) => h > low && M.O.grid[i] - margin - h > 0.08 ).length/M.H.grid.length;
+         if ( n > 0.08 )
+         {
+            if ( M.O.noise < 1.5*M.H.noise )
+               return { index: 1, miert: L( "a kép kb. %1%-án az OIII jóval fényesebb a H-alfánál, és elég tiszta is. Nagyíts rá, nem lett-e szemcsés a köd", "in about %1% of the image OIII is much brighter than H-alpha, and it is clean enough. Zoom in to check that the nebula did not turn grainy", ( 100*n ).toFixed( 0 ) ) };
+            return { index: 0, miert: L( "az OIII helyenként fényesebb, de zajosabb is, és ez a részletképen meglátszana. A színét így is megadja", "OIII is brighter in places, but it is noisier too, and that would show in the detail image. It still provides its color" ) };
+         }
       }
-      return { index: 0, miert: L( "nincs olyan nagyobb rész, ahol a másik csatorna lényegesen fényesebb lenne", "there is no larger area where another channel is much brighter" ) };
+      return { index: 0, miert: L( "ez a legtisztább, és nincs olyan nagyobb rész, ahol a másik csatorna jóval fényesebb lenne. A színüket így is megadják", "it is the cleanest, and there is no larger area where another channel is much brighter. They still provide their color" ) };
    }
 },
 {
@@ -1168,7 +1280,7 @@ hkGradientStep( "O", L( "Háttér: OIII", "Background: OIII" ) ),
       if ( state.w.S && state.w.O )
          return [
             make( "SHO", L( "Hubble-paletta: SII vörös, H-alfa zöld, OIII kék.", "Hubble palette: SII red, H-alpha green, OIII blue." ), mapped( "S", "H", "O" ) ),
-            make( "Foraxx", L( "Dinamikus SHO: arany és kék, kevés zölddel.", "Dynamic SHO: gold and blue with little green." ), i => {
+            make( "Foraxx", L( "Dinamikus SHO: lazacvörös és türkiz, zöld nélkül.", "Dynamic SHO: salmon red and teal, no green." ), i => {
                let p = i.O + "^(1 - " + i.O + ")";
                return [ "(" + p + ")*" + i.S + " + (1 - " + p + ")*" + i.H, green( i ), i.O ];
             } ),
@@ -1219,7 +1331,17 @@ hkGradientStep( "O", L( "Háttér: OIII", "Background: OIII" ) ),
          return { index: 0, miert: L( "a háttér színe elég egyenletes", "the color of the background is fairly even" ) };
       let i = hkLeast( d, 0.5 );   // csak nagy javulásnál: a köd színe is lehet oldalanként más
       if ( i == 0 )
+      {
+         // A sarkok színe is mérce, de csak akkor, ha a javítás nem fakítja ki a képet.
+         let m = results.map( w => hkMeasure( w.C.mainView.image ) );
+         let corner = m.map( hkCornerColor ), chroma = m.map( hkChroma ), best = 0;
+         for ( let k = 1; k < m.length; ++k )
+            if ( corner[k] < HK.sarokszin*corner[0] && chroma[k] > 0.93*chroma[0] && d[k] < 1.05*d[0] && ( best == 0 || corner[k] < corner[best] ) )
+               best = k;
+         if ( best > 0 && corner[0] > 0.03 )
+            return { index: best, miert: L( "a négy sarok színe így közelebb kerül egymáshoz, és a köd színei nem fakulnak ki", "this brings the colors of the four corners closer together, and the colors of the nebula do not fade" ) };
          return { index: 0, miert: L( "van színkülönbség a két oldal között, de a javítás sem csökkentette sokkal. Ez lehet a köd saját színe is", "the two sides differ in color, but the correction did not reduce this by much. It may be the color of the nebula itself" ) };
+      }
       return { index: i, miert: L( "a háttér színe nem egyenletes, és ez az eltérést %1%-ára csökkenti", "the color of the background is uneven, and this reduces the difference to %1%", ( 100*d[i]/d[0] ).toFixed( 0 ) ) };
    }
 },
@@ -1260,6 +1382,8 @@ hkGradientStep( "O", L( "Háttér: OIII", "Background: OIII" ) ),
       ? { index: 0, miert: L( "ennél a palettánál a köd vörös, ez a lépés narancsra színezné", "with this palette the nebula is red, and this step would turn it orange" ) }
       : ( M.C.magenta > 0.03 )
       ? { index: 2, miert: L( "a kép kb. %1%-a lilás vagy túl kék", "about %1% of the image is purplish or too blue", ( 100*M.C.magenta ).toFixed( 0 ) ) }
+      : ( hkPurple( state.w.C.mainView.image ) > HK.lilafolt )
+      ? { index: 2, miert: L( "vannak kisebb lilás foltok, nagyítva látszanak. Ha a vöröses felhőket is megtartanád, az enyhe a jó középút", "there are smaller purplish patches; zoom in to see them. To keep the reddish clouds as well, the mild one is a good compromise" ) }
       : { index: 0, miert: L( "nincs számottevő lila", "there is no significant purple" ) }
 },
 {
@@ -1269,7 +1393,7 @@ hkGradientStep( "O", L( "Háttér: OIII", "Background: OIII" ) ),
    show: hkShowLRGB,
    variants: () => [
       hkUnchanged(),
-      { nev: L( "Kék háttér", "Blue background" ), leiras: L( "Csak a kék erősödik, a por és az arany marad.", "Strengthens only blue; dust and gold stay." ), run: work => hkTone( work.edit( "C" ), 0, HK.arnyalat ) },
+      { nev: L( "Kék háttér", "Blue background" ), leiras: L( "Csak a kék erősödik, a por és az arany marad.", "Strengthens only blue; dust and gold stay." ), run: work => { hkTone( work.edit( "C" ), 0, HK.arnyalat ); work.m.eros = true; } },
       { nev: L( "Barna por, kék háttér", "Brown dust, blue background" ), leiras: L( "A meleg színek is erősödnek, az arany is.", "Warm colors get stronger too, including gold." ), run: work => { hkTone( work.edit( "C" ), 0.6*HK.arnyalat, HK.arnyalat ); work.m.eros = true; } },
       { nev: L( "Sötétkék háttér", "Navy background" ), leiras: L( "Minden sötét rész kékül, a por is.", "All dark areas turn bluer, including dust." ),
         run: work => {
@@ -1329,7 +1453,7 @@ hkGradientStep( "O", L( "Háttér: OIII", "Background: OIII" ) ),
       }
    } ) ),
    suggest: ( M, state ) => state.m.eros
-      ? { index: 0, miert: L( "a színeket egy korábbi lépésben már megerősítettük", "the colors were already strengthened in an earlier step" ) }
+      ? { index: 0, miert: L( "a kéket vagy az összes színt egy korábbi lépésben már megerősítettük", "the blue or all colors were already strengthened in an earlier step" ) }
       : ( { index: 1, miert: L( "az egyesítés kicsit kifakítja a színeket, ez visszahozza őket", "the combination washes out the colors a little; this brings them back" ) } )
 },
 {
@@ -1345,7 +1469,13 @@ hkGradientStep( "O", L( "Háttér: OIII", "Background: OIII" ) ),
          leiras: L( "Mérték: %1", "Amount: %1", d.toFixed( 2 ) ),
          run: work => hkNoiseX( work.edit( "F" ), d )
       } ) ) ),
-   suggest: () => ( { index: 1, miert: L( "a lineáris szűrés és az elmosás után csak egy leheletnyi kell", "after the linear noise reduction and the blur, only a touch is needed" ) } )
+   suggest: ( M, state, variants, results ) => {
+      // Amennyit a legerősebb változat kivenne, annyi a zaj.
+      let noise = hkRemoved( results[0].F.mainView.image, results[results.length - 1].F.mainView.image );
+      if ( noise > HK.zajhatar )
+         return { index: 2, miert: L( "maradt még látható szemcse, az enyhe ezt nem venné ki. Ha a sötét felhők viaszosnak látszanak, válaszd az enyhét", "some grain is still visible, and the mild one would not remove it. If the dark clouds look waxy, choose the mild one" ) };
+      return { index: 1, miert: L( "alig maradt zaj, csak egy leheletnyi kell", "little noise is left, only a touch is needed" ) };
+   }
 },
 {
    nev: L( "Csillagok visszatétele", "Star recombination" ),
@@ -1361,7 +1491,9 @@ hkGradientStep( "O", L( "Háttér: OIII", "Background: OIII" ) ),
                 L( "Sok és fényes csillag.", "Many bright stars." ) ][i] || "",
       run: ( work, state ) => hkAddStars( work, state, k, HK.csillagRGB[ Math.min( i, HK.csillagRGB.length - 1 ) ] )
    } ) ),
-   suggest: ( M, state ) => state.w.tR
+   suggest: ( M, state ) => state.w.tR && hkFilled( hkMeasure( state.w.F.mainView.image ) ) > HK.kitolt
+      ? { index: 1, miert: L( "a köd a kép nagy részét kitölti, sok csillag elnyomná a finom részleteit", "the nebula fills much of the frame, and many stars would overpower its fine detail" ) }
+      : state.w.tR
       ? { index: 2, miert: L( "a csillagok megőrzik a színüket, és nem nyomják el a ködöt. Ritka csillagmezőnél a teltebb is jó", "the stars keep their colors and do not overpower the nebula. In sparse star fields, the fuller one is good too" ) }
       : ( { index: 1, miert: L( "a csillagok megmaradnak, de nem nyomják el a ködöt. Sűrű csillagmezőnél próbáld a halványat is", "the stars remain but do not overpower the nebula. In dense star fields, try the faint one too" ) } )
 }
@@ -1596,6 +1728,8 @@ class HKPanel extends Frame
             }
             g.drawBitmap( q.x, q.y, this.cache );
          }
+         if ( this.overlay )
+            this.overlay( g, q );
       }
       finally
       {
@@ -1725,32 +1859,6 @@ class HKDialog extends Dialog
          ( info.next ? L( "Utána ezt javaslom: %1.", "Next suggested step: %1.", info.next )
                      : L( "Ez az utolsó lépés.", "This is the last step." ) ) );
 
-      // A lassú lépések mintája a kép egy részéről készül; itt lehet másik részt kérni.
-      let areaRow = null;
-      if ( info.step.crop )
-      {
-         let names = [ L( "Automatikus", "Automatic" ), L( "Bal fent", "Top left" ), L( "Középen fent", "Top center" ), L( "Jobb fent", "Top right" ),
-                       L( "Bal oldalt", "Left" ), L( "Középen", "Center" ), L( "Jobb oldalt", "Right" ),
-                       L( "Bal lent", "Bottom left" ), L( "Középen lent", "Bottom center" ), L( "Jobb lent", "Bottom right" ) ];
-         let label = new Label( this );
-         show( () => label.text = String( L( "A minta helye a képen:", "Sample area of the image:" ) ) );
-         let combo = new ComboBox( this );
-         for ( let n of names )
-            combo.addItem( String( n ) );
-         show( () => names.forEach( ( n, i ) => combo.setItemText( i, String( n ) ) ) );
-         combo.currentItem = info.area;
-         combo.onItemSelected = i => {
-            if ( i != info.area )
-               this.finish( { action: "area", area: i } );
-         };
-         this.areaCombo = combo;
-         areaRow = new HorizontalSizer;
-         areaRow.spacing = 8;
-         areaRow.add( label );
-         areaRow.add( combo );
-         areaRow.addStretch();
-      }
-
       let buttons = new HorizontalSizer;
       buttons.spacing = 8;
       let add = ( text, action, enabled ) => {
@@ -1767,6 +1875,8 @@ class HKDialog extends Dialog
       help.toolTip = HK_LINK;
       help.onClick = () => hkHelp();
       buttons.add( help );
+      if ( info.step.crop )
+         add( L( "Másik részlet", "Another area" ), "area", true );
       buttons.addStretch();
       add( L( "Befejezés itt", "Finish here" ), "stop", true );
       add( L( "Mégsem", "Cancel" ), "cancel", true );
@@ -1776,8 +1886,6 @@ class HKDialog extends Dialog
       this.sizer.spacing = 8;
       this.sizer.add( top );
       this.sizer.add( row, 100 );
-      if ( areaRow )
-         this.sizer.add( areaRow );
       this.sizer.add( this.foot );
       this.sizer.add( buttons );
       this.adjustToContents();
@@ -1838,25 +1946,33 @@ function hkMixedCell( M, w, h )
    return at;
 }
 
-// Azonos kivágat a megadott képekből: a kép fényes részéről, vagy vegyesen (mixed).
-function hkPreviewSource( state, names, mixed, area )
+// A script által ajánlott hely: a kép fényes része, vagy ahol háttér és köd is van (mixed).
+function hkAutoArea( state, step )
+{
+   let img = state.w[step.crop.find( k => state.w[k] )].mainView.image, M = hkMeasure( img );
+   return step.mixed ? hkMixedCell( M, HK.probaSzelesseg/img.width, HK.probaMagassag/img.height ) : hkBrightestCell( M );
+}
+
+// A kivágat téglalapja képpontokban; c a közepe a kép arányában (0-1), a széleknél beljebb tolva.
+function hkAreaRect( img, c )
+{
+   let w = Math.min( HK.probaSzelesseg, img.width ), h = Math.min( HK.probaMagassag, img.height );
+   return { x: Math.round( Math.min( img.width - w,  Math.max( 0, c.x*img.width - w/2 ) ) ),
+            y: Math.round( Math.min( img.height - h, Math.max( 0, c.y*img.height - h/2 ) ) ), w: w, h: h };
+}
+
+// Azonos kivágat a megadott képekből.
+function hkPreviewSource( state, names, area )
 {
    let work = new HKWork( { w: {}, m: state.m } );
    try
    {
-      let c = null;
       for ( let k of names.filter( k => state.w[k] ) )
       {
-         let img = state.w[k].mainView.image;
-         c = c || ( area > 0 ? { x: ( ( area - 1 ) % 3 )/2, y: Math.floor( ( area - 1 )/3 )/2 }
-                   : mixed ? hkMixedCell( hkMeasure( img ), HK.probaSzelesseg/img.width, HK.probaMagassag/img.height )
-                          : hkBrightestCell( hkMeasure( img ) ) );
-         let w = Math.min( HK.probaSzelesseg, img.width ), h = Math.min( HK.probaMagassag, img.height );
-         let x = Math.round( Math.min( img.width - w,  Math.max( 0, c.x*img.width - w/2 ) ) );
-         let y = Math.round( Math.min( img.height - h, Math.max( 0, c.y*img.height - h/2 ) ) );
+         let img = state.w[k].mainView.image, r = hkAreaRect( img, area );
          let win = hkClone( state.w[k], "HK_kivagat_" + k );
          work.put( k, win );
-         hkCrop( win, x, y, img.width - w - x, img.height - h - y );
+         hkCrop( win, r.x, r.y, img.width - r.w - r.x, img.height - r.h - r.y );
       }
    }
    catch ( e )
@@ -1867,12 +1983,126 @@ function hkPreviewSource( state, names, mixed, area )
    return work;
 }
 
+// A teljes kép kerettel; kattintásra vagy húzásra a keret odaugrik.
+class HKAreaPanel extends HKPanel
+{
+   constructor( parent, bitmap, area )
+   {
+      super( parent, bitmap, { zoom: 0, cx: 0.5, cy: 0.5, refresh: () => {} } );
+      this.area = area;
+      this.setScaledMinSize( 700, 480 );
+      let move = ( x, y ) => {
+         let g = this.geometry(), limit = v => Math.min( 1, Math.max( 0, v ) );
+         this.area = { x: limit( ( x - g.x )/g.w ), y: limit( ( y - g.y )/g.h ) };
+         this.update();
+      };
+      this.onMouseWheel = () => {};
+      this.onMousePress = ( x, y ) => {
+         this.drag = true;
+         move( x, y );
+      };
+      this.onMouseMove = ( x, y ) => {
+         if ( this.drag )
+            move( x, y );
+      };
+      this.onMouseRelease = () => {
+         this.drag = false;
+      };
+      this.overlay = ( g, q ) => {
+         let r = hkAreaRect( this.bitmap, this.area );
+         g.pen = new Pen( 0xffffc000, 2 );
+         let x0 = Math.round( q.x + r.x*q.s ), x1 = Math.round( q.x + ( r.x + r.w )*q.s );
+         let y0 = Math.round( q.y + r.y*q.s ), y1 = Math.round( q.y + ( r.y + r.h )*q.s );
+         g.drawLine( x0, y0, x1, y0 );
+         g.drawLine( x1, y0, x1, y1 );
+         g.drawLine( x1, y1, x0, y1 );
+         g.drawLine( x0, y1, x0, y0 );
+      };
+   }
+}
+
+class HKAreaDialog extends Dialog
+{
+   constructor( i, bitmap, auto, area, canBack )
+   {
+      super();
+      this.choice = { action: "cancel" };
+      this.userResizable = true;
+      this.windowTitle = HK_TITLE + " " + HK_VERSION + " - " + ( i + 1 ) + "/" + hkSteps.length + ". " + hkSteps[i].nev;
+
+      this.head = new Label( this );
+      this.head.useRichText = true;
+      this.head.wordWrapping = true;
+      this.head.text = String( L( "<p><b>%1/%2. lépés: %3 - melyik részen próbáljam ki?</b><br/>Ez a lépés lassú, ezért a változatok először csak a keretben lévő részen készülnek el. Kattints a képen arra a részre, amelyik érdekel, aztán indítsd a számolást.</p>",
+                                  "<p><b>Step %1 of %2: %3 - which part should be used for the preview?</b><br/>This step is slow, so the variants are first computed only inside the frame. Click the part of the image you are interested in, then start.</p>",
+                                  i + 1, hkSteps.length, hkSteps[i].nev ) );
+
+      this.panel = new HKAreaPanel( this, bitmap, area || auto );
+
+      let buttons = new HorizontalSizer;
+      buttons.spacing = 8;
+      let add = ( text, enabled, f ) => {
+         let b = new PushButton( this );
+         b.text = String( text );
+         b.enabled = enabled;
+         b.onClick = f;
+         buttons.add( b );
+         return b;
+      };
+      let finish = action => () => {
+         this.choice = { action: action, area: this.panel.area };
+         this.ok();
+      };
+      add( L( "Vissza az előző lépéshez", "Back to previous step" ), canBack, finish( "back" ) );
+      add( L( "Lépés kihagyása", "Skip this step" ), !hkSteps[i].required, finish( "skip" ) );
+      add( L( "Ajánlott hely", "Suggested area" ), true, () => {
+         this.panel.area = auto;
+         this.panel.update();
+      } );
+      buttons.addStretch();
+      this.startButton = add( L( "Változatok számolása", "Compute the variants" ), true, finish( "start" ) );
+      this.startButton.defaultButton = true;
+      add( L( "Mégsem", "Cancel" ), true, () => this.cancel() );
+
+      this.sizer = new VerticalSizer;
+      this.sizer.margin = 8;
+      this.sizer.spacing = 8;
+      this.sizer.add( this.head );
+      this.sizer.add( this.panel, 100 );
+      this.sizer.add( buttons );
+      this.adjustToContents();
+   }
+}
+
+// Még a számolás előtt megkérdezi, a kép melyik része érdekel.
+function hkPickArea( i, state, canBack, area )
+{
+   let step = hkSteps[i], win = state.w[step.crop.find( k => state.w[k] )];
+   let auto = hkAutoArea( state, step ), bitmap = hkRender( win, state.linear ), dialog;
+   try
+   {
+      do
+      {
+         dialog = new HKAreaDialog( i, bitmap, auto, area, canBack );
+         dialog.execute();
+         area = dialog.panel.area;
+         dialog.panel.dropCache();
+      }
+      while ( dialog.choice.action == "cancel" && !hkConfirmQuit() );
+   }
+   finally
+   {
+      bitmap.clear();
+   }
+   return dialog.choice;
+}
+
 function hkApplicable( step, state )
 {
    return ( !step.needsStars || !!state.w.tH ) && ( !step.channel || !!state.w[step.channel] );
 }
 
-// area: a kivágat helye; 0 = a script választ, 1-9 = a kép kilenc része balról jobbra, fentről lefelé.
+// area: a kivágat közepe a kép arányában; csak a kivágaton próbáló lépéseknél kell.
 function hkRunStep( i, state, canBack, area )
 {
    let step = hkSteps[i];
@@ -1897,7 +2127,7 @@ function hkRunStep( i, state, canBack, area )
    try
    {
       if ( step.crop )
-         source = hkPreviewSource( state, step.crop, step.mixed, area );
+         source = hkPreviewSource( state, step.crop, area );
       for ( let v of variants )
       {
          console.writeln( "<end><cbr>  " + v.nev );
@@ -1933,7 +2163,7 @@ function hkRunStep( i, state, canBack, area )
       do
       {
          dialog = new HKDialog( { szam: i + 1, osszes: hkSteps.length, step: step, bitmaps: bitmaps,
-                                  variants: variants, suggestion: suggestion, next: next, canBack: canBack, area: area } );
+                                  variants: variants, suggestion: suggestion, next: next, canBack: canBack } );
          dialog.execute();
          choice = dialog.choice;
          for ( let p of dialog.panels )
@@ -1966,7 +2196,7 @@ function hkRunStep( i, state, canBack, area )
    }
 
    if ( picked == null )
-      return { action: choice.action, area: choice.area };
+      return { action: choice.action };
 
    return { action: "next", state: {
       w: picked.w,
@@ -2320,7 +2550,7 @@ function hkMain()
       let state = { w: {}, m: {}, linear: true, log: [] };
       for ( let k in src )
          state.w[k] = hkClone( src[k], "HK_" + k );
-      let i = 0, area = 0;
+      let i = 0, area = null;   // a kiválasztott hely a következő ilyen lépésnél is megmarad
       while ( i < hkSteps.length )
       {
          if ( !hkApplicable( hkSteps[i], state ) )
@@ -2331,7 +2561,11 @@ function hkMain()
          let r;
          try
          {
-            r = hkRunStep( i, state, history.length > 0, hkSteps[i].crop ? area : 0 );
+            r = hkSteps[i].crop ? hkPickArea( i, state, history.length > 0, area ) : null;
+            if ( r && r.area )
+               area = r.area;
+            if ( !r || r.action == "start" )
+               r = hkRunStep( i, state, history.length > 0, area );
          }
          catch ( e )
          {
@@ -2350,11 +2584,7 @@ function hkMain()
          }
 
          if ( r.action == "area" )
-         {
-            area = r.area;   // ugyanez a lépés újra, a kép másik részével
-            continue;
-         }
-         area = 0;
+            continue;   // ugyanez a lépés újra, másik hellyel
          if ( r.action == "next" )
          {
             history.push( { i: i, state: state } );

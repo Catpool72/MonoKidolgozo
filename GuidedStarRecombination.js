@@ -9,7 +9,7 @@
 #feature-info  Puts the stars of a linear RGB star image back onto a finished starless image, with side-by-side variants.
 
 var HK_TITLE   = "Guided Star Recombination";
-var HK_VERSION = "1.2";
+var HK_VERSION = "1.3";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -107,6 +107,12 @@ var HK = {
    voros:    0.45,                   // H-alfa + SII: a SII súlya a vörös ködnél
    porfeny:  [ 0.30, 0.55 ],         // porfelhők világosítása
    lila:     [ 0.50, 1.00 ],         // a lila kivétele: SCNR mértéke az invertált képen
+   sarok:    0.03,                   // ekkora különbség a sarkok közt már háttérátmenet
+   sarokszin: 0.80,                  // színátmenet: ennyi részére csökkenjen a sarkok eltérése
+   atmenet:  0.06,                   // részletkép: ekkora fölénytől számít a másik csatorna
+   lilafolt: 0.03,                   // ennyi lilás képpont már zavaró
+   zajhatar: 0.003,                  // utolsó zajszűrés: efölött a közepes a javaslat
+   kitolt:   0.35,                   // a köd ennyi részt tölt ki: kevesebb csillag
    csillagRGB: [ 0.20, 0.38, 0.55, 0.72 ],   // RGB csillagok fényessége
    csillag:  [ 25, 10, 5, 2.5 ]      // nagyobb szám = visszafogottabb csillagok
 };
@@ -707,6 +713,20 @@ function hkShape( M )
    return { plane: plane/total, curved: curved/total, bowl: bowl, amplitude: Math.sqrt( curved/M.grid.length )/M.noise };
 }
 
+// Mennyire különbözik a négy sarok sötét része az előnézet nyújtásában (0-1)?
+// Ha a köd kitölti a képet, a lejtés elvész benne, a sarkokon viszont még látszik.
+function hkCornerSpread( M )
+{
+   let G = Math.sqrt( M.grids[0].length ), s = hkStretchParams( M, 0.20 ), corner = [ [], [], [], [] ];
+   M.grids[0].forEach( ( x, i ) => {
+      let a = i % G, b = Math.floor( i/G );
+      if ( ( a < 2 || a >= G - 2 ) && ( b < 3 || b >= G - 3 ) )
+         corner[( a < 2 ? 0 : 1 ) + ( b < 3 ? 0 : 2 )].push( Math.mtf( s.m, Math.max( 0, ( x - s.c0[0] )/( 1 - s.c0[0] ) ) ) );
+   } );
+   let v = corner.map( c => hkQuantile( hkSort( c ), 0.25 ) );
+   return Math.max.apply( null, v ) - Math.min.apply( null, v );
+}
+
 // Melyik oldalon van több rajzolat? A háttér átmenete sima, a köd nem: ha a világosabb
 // oldal jóval tagoltabb, mint a sötétebb, akkor az inkább köd. A mezőket ugyanúgy nyújtja,
 // ahogy az előnézet, különben a világos oldal eltérései mindig nagyobbnak látszanának.
@@ -781,7 +801,17 @@ function hkGradientStep( k, nev )
          let bowl = f.bowl > 0 && f.curved >= 0.30 && f.plane <= 0.85*f.curved;
          // A lejtés a pixelzajnál jóval kisebb is lehet, a mezők mediánján mégis jól mérhető.
          if ( f.amplitude < 0.2 || !bowl && f.plane < 0.30 )
+         {
+            let before = hkCornerSpread( M[k] );
+            if ( before > HK.sarok )
+            {
+               let left = d => good( d ) > 0 ? hkCornerSpread( hkMeasure( results[good( d )][k].mainView.image ) ) : 1;
+               let d = left( 3 ) < 0.6*left( 1 ) ? 3 : 1;   // a lejtés kíméletesebb, a teljes csak akkor kell, ha sokkal jobb
+               if ( left( d ) < 0.6*before )
+                  return { index: good( d ), miert: L( "a köd kitölti a képet, de a négy sarok nem egyforma sötét, és ez kiegyenlíti őket. Nézd meg, megmaradt-e a halvány köd", "the nebula fills the frame, but the four corners are not equally dark, and this evens them out. Check whether the faint nebulosity survives" ) };
+            }
             return { index: 0, miert: L( "nem látszik sima átmenet, a világosabb részek inkább a ködhöz tartoznak", "there is no visible smooth gradient; the brighter parts rather belong to the nebula" ) };
+         }
          if ( hkBrightSideDetail( M[k] ) > 1.45 )
          {
             let i = good( 3 );
@@ -829,6 +859,78 @@ function hkColorDrift( C, Lum )
    return worst;
 }
 
+// A négy sarok színe mennyire tér el egymástól? A csatornák különbségének legnagyobb eltérése.
+function hkCornerColor( M )
+{
+   let G = Math.sqrt( M.grids[0].length ), corner = [ [], [], [], [] ];
+   for ( let i = 0; i < G*G; ++i )
+   {
+      let a = i % G, b = Math.floor( i/G );
+      if ( ( a < 2 || a >= G - 2 ) && ( b < 2 || b >= G - 2 ) )
+         corner[( a < 2 ? 0 : 1 ) + ( b < 2 ? 0 : 2 )].push( i );
+   }
+   let worst = 0;
+   for ( let p of [ [ 0, 1 ], [ 0, 2 ], [ 1, 2 ] ] )
+   {
+      let v = corner.map( c => c.reduce( ( a, i ) => a + M.grids[p[0]][i] - M.grids[p[1]][i], 0 )/c.length );
+      worst = Math.max( worst, Math.max.apply( null, v ) - Math.min.apply( null, v ) );
+   }
+   return worst;
+}
+
+// A kép átlagos színessége: a legerősebb és a leggyengébb csatorna különbsége.
+function hkChroma( M )
+{
+   let n = M.grids[0].length, sum = 0;
+   for ( let i = 0; i < n; ++i )
+   {
+      let v = M.grids.map( g => g[i] );
+      sum += Math.max.apply( null, v ) - Math.min.apply( null, v );
+   }
+   return sum/n;
+}
+
+// Lilás képpontok aránya: a zöld a vörösnél és a kéknél is gyengébb. A tiszta kék nem számít.
+// A mezők mediánján a kis foltok elvesznek, ezért ez képpontonként, 9 pont átlagából számol.
+function hkPurple( image )
+{
+   let W = image.width, H = image.height, d = Math.max( 1, Math.round( W/2000 ) );
+   let step = Math.max( 1, Math.floor( Math.sqrt( W*H/20000 ) ) ), n = 0, hits = 0;
+   for ( let y = d; y < H - d; y += step )
+      for ( let x = d; x < W - d; x += step )
+      {
+         let v = [ 0, 1, 2 ].map( k => {
+            let s = 0;
+            for ( let j = -d; j <= d; j += d )
+               for ( let i = -d; i <= d; i += d )
+                  s += image.sample( x + i, y + j, k );
+            return s/9;
+         } );
+         ++n;
+         if ( Math.min( v[0], v[2] ) - v[1] > 0.012 )
+            ++hits;
+      }
+   return hits/n;
+}
+
+// Mekkora zajt vesz ki az egyik változat a másikhoz képest? A két kép eltérésének mediánja,
+// így a köd rajzolata nem számít zajnak.
+function hkRemoved( a, b )
+{
+   let W = a.width, H = a.height, step = Math.max( 1, Math.floor( Math.sqrt( W*H/40000 ) ) ), d = [];
+   for ( let y = 0; y < H; y += step )
+      for ( let x = 0; x < W; x += step )
+         d.push( [ 0, 1, 2 ].reduce( ( s, k ) => s + Math.abs( a.sample( x, y, k ) - b.sample( x, y, k ) ), 0 )/3 );
+   return hkQuantile( hkSort( d ), 0.5 );
+}
+
+// A kép mekkora részén van a háttérnél érezhetően fényesebb köd?
+function hkFilled( M )
+{
+   let low = hkQuantile( hkSort( M.grid.slice() ), 0.05 );
+   return M.grid.filter( v => v > 1.5*low + 0.01 ).length/M.grid.length;
+}
+
 // Mennyivel van a másik csatorna háttere a H-alfáé fölött a sötét részeken?
 function hkMargin( H, X )
 {
@@ -857,7 +959,9 @@ var hkSteps = [
                 L( "Sok és fényes csillag.", "Many bright stars." ) ][i] || "",
       run: ( work, state ) => hkAddStars( work, state, k, HK.csillagRGB[ Math.min( i, HK.csillagRGB.length - 1 ) ] )
    } ) ),
-   suggest: ( M, state ) => state.w.tR
+   suggest: ( M, state ) => state.w.tR && hkFilled( hkMeasure( state.w.F.mainView.image ) ) > HK.kitolt
+      ? { index: 1, miert: L( "a köd a kép nagy részét kitölti, sok csillag elnyomná a finom részleteit", "the nebula fills much of the frame, and many stars would overpower its fine detail" ) }
+      : state.w.tR
       ? { index: 2, miert: L( "a csillagok megőrzik a színüket, és nem nyomják el a ködöt. Ritka csillagmezőnél a teltebb is jó", "the stars keep their colors and do not overpower the nebula. In sparse star fields, the fuller one is good too" ) }
       : ( { index: 1, miert: L( "a csillagok megmaradnak, de nem nyomják el a ködöt. Sűrű csillagmezőnél próbáld a halványat is", "the stars remain but do not overpower the nebula. In dense star fields, try the faint one too" ) } )
 }
@@ -1092,6 +1196,8 @@ class HKPanel extends Frame
             }
             g.drawBitmap( q.x, q.y, this.cache );
          }
+         if ( this.overlay )
+            this.overlay( g, q );
       }
       finally
       {
@@ -1221,32 +1327,6 @@ class HKDialog extends Dialog
          ( info.next ? L( "Utána ezt javaslom: %1.", "Next suggested step: %1.", info.next )
                      : L( "Ez az utolsó lépés.", "This is the last step." ) ) );
 
-      // A lassú lépések mintája a kép egy részéről készül; itt lehet másik részt kérni.
-      let areaRow = null;
-      if ( info.step.crop )
-      {
-         let names = [ L( "Automatikus", "Automatic" ), L( "Bal fent", "Top left" ), L( "Középen fent", "Top center" ), L( "Jobb fent", "Top right" ),
-                       L( "Bal oldalt", "Left" ), L( "Középen", "Center" ), L( "Jobb oldalt", "Right" ),
-                       L( "Bal lent", "Bottom left" ), L( "Középen lent", "Bottom center" ), L( "Jobb lent", "Bottom right" ) ];
-         let label = new Label( this );
-         show( () => label.text = String( L( "A minta helye a képen:", "Sample area of the image:" ) ) );
-         let combo = new ComboBox( this );
-         for ( let n of names )
-            combo.addItem( String( n ) );
-         show( () => names.forEach( ( n, i ) => combo.setItemText( i, String( n ) ) ) );
-         combo.currentItem = info.area;
-         combo.onItemSelected = i => {
-            if ( i != info.area )
-               this.finish( { action: "area", area: i } );
-         };
-         this.areaCombo = combo;
-         areaRow = new HorizontalSizer;
-         areaRow.spacing = 8;
-         areaRow.add( label );
-         areaRow.add( combo );
-         areaRow.addStretch();
-      }
-
       let buttons = new HorizontalSizer;
       buttons.spacing = 8;
       let add = ( text, action, enabled ) => {
@@ -1263,6 +1343,8 @@ class HKDialog extends Dialog
       help.toolTip = HK_LINK;
       help.onClick = () => hkHelp();
       buttons.add( help );
+      if ( info.step.crop )
+         add( L( "Másik részlet", "Another area" ), "area", true );
       buttons.addStretch();
       add( L( "Befejezés itt", "Finish here" ), "stop", true );
       add( L( "Mégsem", "Cancel" ), "cancel", true );
@@ -1272,8 +1354,6 @@ class HKDialog extends Dialog
       this.sizer.spacing = 8;
       this.sizer.add( top );
       this.sizer.add( row, 100 );
-      if ( areaRow )
-         this.sizer.add( areaRow );
       this.sizer.add( this.foot );
       this.sizer.add( buttons );
       this.adjustToContents();
@@ -1334,25 +1414,33 @@ function hkMixedCell( M, w, h )
    return at;
 }
 
-// Azonos kivágat a megadott képekből: a kép fényes részéről, vagy vegyesen (mixed).
-function hkPreviewSource( state, names, mixed, area )
+// A script által ajánlott hely: a kép fényes része, vagy ahol háttér és köd is van (mixed).
+function hkAutoArea( state, step )
+{
+   let img = state.w[step.crop.find( k => state.w[k] )].mainView.image, M = hkMeasure( img );
+   return step.mixed ? hkMixedCell( M, HK.probaSzelesseg/img.width, HK.probaMagassag/img.height ) : hkBrightestCell( M );
+}
+
+// A kivágat téglalapja képpontokban; c a közepe a kép arányában (0-1), a széleknél beljebb tolva.
+function hkAreaRect( img, c )
+{
+   let w = Math.min( HK.probaSzelesseg, img.width ), h = Math.min( HK.probaMagassag, img.height );
+   return { x: Math.round( Math.min( img.width - w,  Math.max( 0, c.x*img.width - w/2 ) ) ),
+            y: Math.round( Math.min( img.height - h, Math.max( 0, c.y*img.height - h/2 ) ) ), w: w, h: h };
+}
+
+// Azonos kivágat a megadott képekből.
+function hkPreviewSource( state, names, area )
 {
    let work = new HKWork( { w: {}, m: state.m } );
    try
    {
-      let c = null;
       for ( let k of names.filter( k => state.w[k] ) )
       {
-         let img = state.w[k].mainView.image;
-         c = c || ( area > 0 ? { x: ( ( area - 1 ) % 3 )/2, y: Math.floor( ( area - 1 )/3 )/2 }
-                   : mixed ? hkMixedCell( hkMeasure( img ), HK.probaSzelesseg/img.width, HK.probaMagassag/img.height )
-                          : hkBrightestCell( hkMeasure( img ) ) );
-         let w = Math.min( HK.probaSzelesseg, img.width ), h = Math.min( HK.probaMagassag, img.height );
-         let x = Math.round( Math.min( img.width - w,  Math.max( 0, c.x*img.width - w/2 ) ) );
-         let y = Math.round( Math.min( img.height - h, Math.max( 0, c.y*img.height - h/2 ) ) );
+         let img = state.w[k].mainView.image, r = hkAreaRect( img, area );
          let win = hkClone( state.w[k], "HK_kivagat_" + k );
          work.put( k, win );
-         hkCrop( win, x, y, img.width - w - x, img.height - h - y );
+         hkCrop( win, r.x, r.y, img.width - r.w - r.x, img.height - r.h - r.y );
       }
    }
    catch ( e )
@@ -1363,12 +1451,126 @@ function hkPreviewSource( state, names, mixed, area )
    return work;
 }
 
+// A teljes kép kerettel; kattintásra vagy húzásra a keret odaugrik.
+class HKAreaPanel extends HKPanel
+{
+   constructor( parent, bitmap, area )
+   {
+      super( parent, bitmap, { zoom: 0, cx: 0.5, cy: 0.5, refresh: () => {} } );
+      this.area = area;
+      this.setScaledMinSize( 700, 480 );
+      let move = ( x, y ) => {
+         let g = this.geometry(), limit = v => Math.min( 1, Math.max( 0, v ) );
+         this.area = { x: limit( ( x - g.x )/g.w ), y: limit( ( y - g.y )/g.h ) };
+         this.update();
+      };
+      this.onMouseWheel = () => {};
+      this.onMousePress = ( x, y ) => {
+         this.drag = true;
+         move( x, y );
+      };
+      this.onMouseMove = ( x, y ) => {
+         if ( this.drag )
+            move( x, y );
+      };
+      this.onMouseRelease = () => {
+         this.drag = false;
+      };
+      this.overlay = ( g, q ) => {
+         let r = hkAreaRect( this.bitmap, this.area );
+         g.pen = new Pen( 0xffffc000, 2 );
+         let x0 = Math.round( q.x + r.x*q.s ), x1 = Math.round( q.x + ( r.x + r.w )*q.s );
+         let y0 = Math.round( q.y + r.y*q.s ), y1 = Math.round( q.y + ( r.y + r.h )*q.s );
+         g.drawLine( x0, y0, x1, y0 );
+         g.drawLine( x1, y0, x1, y1 );
+         g.drawLine( x1, y1, x0, y1 );
+         g.drawLine( x0, y1, x0, y0 );
+      };
+   }
+}
+
+class HKAreaDialog extends Dialog
+{
+   constructor( i, bitmap, auto, area, canBack )
+   {
+      super();
+      this.choice = { action: "cancel" };
+      this.userResizable = true;
+      this.windowTitle = HK_TITLE + " " + HK_VERSION + " - " + ( i + 1 ) + "/" + hkSteps.length + ". " + hkSteps[i].nev;
+
+      this.head = new Label( this );
+      this.head.useRichText = true;
+      this.head.wordWrapping = true;
+      this.head.text = String( L( "<p><b>%1/%2. lépés: %3 - melyik részen próbáljam ki?</b><br/>Ez a lépés lassú, ezért a változatok először csak a keretben lévő részen készülnek el. Kattints a képen arra a részre, amelyik érdekel, aztán indítsd a számolást.</p>",
+                                  "<p><b>Step %1 of %2: %3 - which part should be used for the preview?</b><br/>This step is slow, so the variants are first computed only inside the frame. Click the part of the image you are interested in, then start.</p>",
+                                  i + 1, hkSteps.length, hkSteps[i].nev ) );
+
+      this.panel = new HKAreaPanel( this, bitmap, area || auto );
+
+      let buttons = new HorizontalSizer;
+      buttons.spacing = 8;
+      let add = ( text, enabled, f ) => {
+         let b = new PushButton( this );
+         b.text = String( text );
+         b.enabled = enabled;
+         b.onClick = f;
+         buttons.add( b );
+         return b;
+      };
+      let finish = action => () => {
+         this.choice = { action: action, area: this.panel.area };
+         this.ok();
+      };
+      add( L( "Vissza az előző lépéshez", "Back to previous step" ), canBack, finish( "back" ) );
+      add( L( "Lépés kihagyása", "Skip this step" ), !hkSteps[i].required, finish( "skip" ) );
+      add( L( "Ajánlott hely", "Suggested area" ), true, () => {
+         this.panel.area = auto;
+         this.panel.update();
+      } );
+      buttons.addStretch();
+      this.startButton = add( L( "Változatok számolása", "Compute the variants" ), true, finish( "start" ) );
+      this.startButton.defaultButton = true;
+      add( L( "Mégsem", "Cancel" ), true, () => this.cancel() );
+
+      this.sizer = new VerticalSizer;
+      this.sizer.margin = 8;
+      this.sizer.spacing = 8;
+      this.sizer.add( this.head );
+      this.sizer.add( this.panel, 100 );
+      this.sizer.add( buttons );
+      this.adjustToContents();
+   }
+}
+
+// Még a számolás előtt megkérdezi, a kép melyik része érdekel.
+function hkPickArea( i, state, canBack, area )
+{
+   let step = hkSteps[i], win = state.w[step.crop.find( k => state.w[k] )];
+   let auto = hkAutoArea( state, step ), bitmap = hkRender( win, state.linear ), dialog;
+   try
+   {
+      do
+      {
+         dialog = new HKAreaDialog( i, bitmap, auto, area, canBack );
+         dialog.execute();
+         area = dialog.panel.area;
+         dialog.panel.dropCache();
+      }
+      while ( dialog.choice.action == "cancel" && !hkConfirmQuit() );
+   }
+   finally
+   {
+      bitmap.clear();
+   }
+   return dialog.choice;
+}
+
 function hkApplicable( step, state )
 {
    return ( !step.needsStars || !!state.w.tH ) && ( !step.channel || !!state.w[step.channel] );
 }
 
-// area: a kivágat helye; 0 = a script választ, 1-9 = a kép kilenc része balról jobbra, fentről lefelé.
+// area: a kivágat közepe a kép arányában; csak a kivágaton próbáló lépéseknél kell.
 function hkRunStep( i, state, canBack, area )
 {
    let step = hkSteps[i];
@@ -1393,7 +1595,7 @@ function hkRunStep( i, state, canBack, area )
    try
    {
       if ( step.crop )
-         source = hkPreviewSource( state, step.crop, step.mixed, area );
+         source = hkPreviewSource( state, step.crop, area );
       for ( let v of variants )
       {
          console.writeln( "<end><cbr>  " + v.nev );
@@ -1429,7 +1631,7 @@ function hkRunStep( i, state, canBack, area )
       do
       {
          dialog = new HKDialog( { szam: i + 1, osszes: hkSteps.length, step: step, bitmaps: bitmaps,
-                                  variants: variants, suggestion: suggestion, next: next, canBack: canBack, area: area } );
+                                  variants: variants, suggestion: suggestion, next: next, canBack: canBack } );
          dialog.execute();
          choice = dialog.choice;
          for ( let p of dialog.panels )
@@ -1462,7 +1664,7 @@ function hkRunStep( i, state, canBack, area )
    }
 
    if ( picked == null )
-      return { action: choice.action, area: choice.area };
+      return { action: choice.action };
 
    return { action: "next", state: {
       w: picked.w,
@@ -1776,7 +1978,7 @@ function hkMain()
       for ( let k in src )
          state.w[k] = hkClone( src[k], "HK_" + k );
       state.w.tH = state.w.tR;
-      let i = 0, area = 0;
+      let i = 0, area = null;   // a kiválasztott hely a következő ilyen lépésnél is megmarad
       while ( i < hkSteps.length )
       {
          if ( !hkApplicable( hkSteps[i], state ) )
@@ -1787,7 +1989,11 @@ function hkMain()
          let r;
          try
          {
-            r = hkRunStep( i, state, history.length > 0, hkSteps[i].crop ? area : 0 );
+            r = hkSteps[i].crop ? hkPickArea( i, state, history.length > 0, area ) : null;
+            if ( r && r.area )
+               area = r.area;
+            if ( !r || r.action == "start" )
+               r = hkRunStep( i, state, history.length > 0, area );
          }
          catch ( e )
          {
@@ -1806,11 +2012,7 @@ function hkMain()
          }
 
          if ( r.action == "area" )
-         {
-            area = r.area;   // ugyanez a lépés újra, a kép másik részével
-            continue;
-         }
-         area = 0;
+            continue;   // ugyanez a lépés újra, másik hellyel
          if ( r.action == "next" )
          {
             history.push( { i: i, state: state } );
