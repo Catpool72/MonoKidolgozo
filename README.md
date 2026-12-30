@@ -137,6 +137,8 @@ A részletet egy éles mono kép adja (többnyire a H-alfa), a színt a kissé e
 
 **Választások listája:** a végén a script a H-alfa kép mappájába egy szövegfájlt ment, benne minden lépéssel, a választásoddal és a javaslattól való eltérésekkel.
 
+**Asztrometria:** a többcsatornás script és a Guided Star Recombination kész képei nem kapják meg az eredeti kép asztrometriai megoldását, mert a másolása nagyon lassú lehet. Ha kell, futtasd le a kész képen az ImageSolvert.
+
 **Háttér:** ha a köd az egész képet kitölti, a script nem tudja biztosan megkülönböztetni a háttértől. Ezeknél a lépéseknél a saját szemednek higgy.
 
 **Guided Star Recombination:** nyisd meg a csillagtalan kész képet (`_kidolgozott` vagy `_processed` végű név) és a lineáris RGB csillagképet (`_csillagok_RGB` vagy `_stars_RGB` végű név). Ezeket a többcsatornás script nyitja meg, ha a csillagok előtt a „Befejezés itt” gombot nyomod.
@@ -298,6 +300,8 @@ A sharp mono image (usually H-alpha) provides the detail, slightly blurred chann
 **Palettes:** SHO, Foraxx, HSO and HOO with three channels; HOO and dynamic HOO from H-alpha + OIII; red nebula, warm red nebula, HSS and SHH from H-alpha + SII. With the **Custom mix...** button you can set how many percent of each channel goes into red, green and blue.
 
 **List of choices:** at the end the script saves a text file in the folder of the H-alpha image, with every step, your choice and where it differed from the recommendation.
+
+**Astrometry:** the finished images of the multichannel script and Guided Star Recombination do not carry over the astrometric solution of the original, because copying it can be very slow. If you need one, run ImageSolver on the finished image.
 
 **Background:** when the nebula fills the whole frame, the script cannot reliably tell it from the background. Trust your own eyes in these steps.
 

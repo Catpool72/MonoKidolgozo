@@ -24,7 +24,7 @@
 #feature-info  Guided step-by-step processing of linear narrowband masters (H-alpha, SII, OIII) with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided Multichannel Processing";
-var HK_VERSION = "1.15";
+var HK_VERSION = "1.19";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -237,25 +237,19 @@ function hkBlurX( b )
    return P;
 }
 
+// A FITS-kulcsszavakat sem kapják meg, mert azokban is lehet asztrometria.
+// Az asztrometriai megoldás másolása több másodperc is lehet, ezért a munkapéldányok nem kapják meg;
+// a kész képekre a hkSolution teszi rá.
 function hkClone( src, id )
 {
-   let img = src.mainView.image;
+   let start = Date.now(), img = src.mainView.image;
    let n = img.numberOfChannels == 1 ? 1 : 3;
    let win = new ImageWindow( img.width, img.height, n, 32, true, n == 3, id );
    hkWindows.push( win );
    win.mainView.beginProcess( UndoFlag.NoSwapFile );
    win.mainView.image.assign( img );
-   win.keywords = src.keywords;
    win.mainView.endProcess();
-   try
-   {
-      if ( src.hasAstrometricSolution )
-         win.copyAstrometricSolution( src );
-   }
-   catch ( e )
-   {
-      console.warningln( "** " + L( "Az asztrometriai megoldást nem sikerült átvinni: %1", "Could not copy the astrometric solution: %1", e ) );
-   }
+   hkTime.copy += Date.now() - start;
    return win;
 }
 
@@ -313,7 +307,7 @@ function hkSort( a )
 
 // Mérés a három csatorna átlagán, a csatornák háttérszintje külön is megvan.
 // Mire megy el az idő (ezredmásodperc)?
-var hkTime = { run: 0, measure: 0 };
+var hkTime = { run: 0, measure: 0, copy: 0 };
 
 // A képpontonkénti image.sample hívás lassú, ezért soronként olvas, és az utolsó sorokat megjegyzi.
 // Ha ez az adott képnél nem megy, marad az eredeti kép.
@@ -624,16 +618,6 @@ function hkCombine( id, model, r, g, b )
    hkWindows.push( win );
    try
    {
-      win.keywords = model.keywords;
-      try
-      {
-         if ( model.hasAstrometricSolution )
-            win.copyAstrometricSolution( model );
-      }
-      catch ( e )
-      {
-         console.warningln( "** " + e );
-      }
       let P = new PixelMath;
       P.expression = r;
       P.expression1 = g;
@@ -2804,9 +2788,9 @@ function hkRunStep( i, state, canBack, area )
       suggestion.index = Math.min( suggestion.index, variants.length - 1 );
 
       // Mire ment el az idő? Ebből látszik, ha egy lépés lassú.
-      let sec = ms => ( ms/1000 ).toFixed( 1 ), all = Date.now() - started, run = hkTime.run - before.run, meas = hkTime.measure - before.measure;
-      console.noteln( "<end><cbr>* " + L( "Idő: %1 s (folyamatok: %2 s, mérések: %3 s, egyéb: %4 s)", "Time: %1 s (processes: %2 s, measurements: %3 s, other: %4 s)",
-                                          sec( all ), sec( run ), sec( meas ), sec( Math.max( 0, all - run - meas ) ) ) );
+      let sec = ms => ( ms/1000 ).toFixed( 1 ), all = Date.now() - started, run = hkTime.run - before.run, meas = hkTime.measure - before.measure, copy = hkTime.copy - before.copy;
+      console.noteln( "<end><cbr>* " + L( "Idő: %1 s (folyamatok: %2 s, mérések: %3 s, képmásolás: %5 s, egyéb: %4 s)", "Time: %1 s (processes: %2 s, measurements: %3 s, copying images: %5 s, other: %4 s)",
+                                          sec( all ), sec( run ), sec( meas ), sec( Math.max( 0, all - run - meas - copy ) ), sec( copy ) ) );
 
       let next = null;
       for ( let j = i + 1; j < hkSteps.length && next == null; ++j )
@@ -3005,6 +2989,27 @@ function hkSaveReport( lines, src, baseId )
    return null;
 }
 
+// Az eredeti kép FITS-kulcsszavait teszi a kész képekre. shown = [ { win, k } ], ahol k a kép neve az állapotban.
+// Az asztrometriai megoldás nem kerül át: a másolása és a levágása percekig is tarthat. A hozzá tartozó
+// kulcsszavak is kimaradnak, mert vágás után rossz koordinátát adnának. Az ImageSolver bármikor pótolja.
+function hkKeywords( shown, src )
+{
+   let wcs = /^(WCSAXES|CTYPE\d|CUNIT\d|CRVAL\d|CRPIX\d|CDELT\d|CROTA\d|CD\d_\d|PC\d_\d|PV\d_\d+|(A|B|AP|BP)_(ORDER|DMAX|\d_\d)|LONPOLE|LATPOLE|REFSPLINE|PLTSOLVD)$/;
+   let name = q => String( q.name ).trim().toUpperCase();
+   let base = ( src.H || src.F ).keywords.filter( q => !wcs.test( name( q ) ) );
+   for ( let s of shown )
+      try
+      {
+         // A külön csatornák a saját szűrőjük nevét tartják meg.
+         let from = src[ s.k.replace( /^t/, "" ) ], own = from ? from.keywords.filter( q => name( q ) == "FILTER" )[0] : null;
+         s.win.keywords = base.map( q => own && name( q ) == "FILTER" ? own : q );
+      }
+      catch ( e )
+      {
+         console.warningln( "** " + e );
+      }
+}
+
 function hkFinish( state, baseId, src )
 {
    console.show();
@@ -3015,7 +3020,10 @@ function hkFinish( state, baseId, src )
    let w = state.w, main = w.F || w.C || w.L || w.H, extra = "";
    if ( state.linear )
       extra += "<p>" + L( "A képek még lineárisak, ezért sötétnek látszanak. Megnézésükhöz használd az STF automatikus nyújtását.", "The images are still linear, so they look dark. Use the STF auto stretch to view them." ) + "</p>";
+   let shown = [];
    let show = ( k, hu, en ) => {
+      if ( w[k] )
+         shown.push( { win: w[k], k: k } );
       if ( w[k] )
          hkShow( w[k], baseId + L( hu, en ) );
    };
@@ -3044,6 +3052,7 @@ function hkFinish( state, baseId, src )
    let report = hkSaveReport( hkReport( state, src, main.mainView.id ), src, baseId );
    if ( report )
       console.noteln( "<end><cbr>* " + L( "A választásaid ide kerültek: %1", "Your choices were saved to: %1", report ) );
+   hkKeywords( shown, src );
    extra += "<p>" + ( report ? L( "A választásaid listája: %1", "List of your choices: %1", report )
                              : L( "A választásaid listája nem került fájlba, de a konzolon olvasható.", "The list of your choices was not saved to a file, but it is on the console." ) ) + "</p>";
    ( new MessageBox( "<p>" + L( "Elkészült: <b>%1</b>", "Finished: <b>%1</b>", main.mainView.id ) + "</p>" + extra +
