@@ -17,7 +17,7 @@ PixInsight scriptek, amelyek lépésről lépésre végigvezetnek egy kép kidol
 
 Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket javasolja, és leírja, miért. Te választasz, a script megy tovább.
 
-> **Tesztváltozat.** Valódi képen a mono scriptet eddig egy H-alfa Sh2-114 felvételen (254/1200 Newton, ASI1600MM), az OSC scriptet három ködfelvételen, köztük az IC 1795-ön és az M42-n, a többcsatornás scriptet három célponton (Sh2-171, Sh2-114 és IC 1396A) próbáltuk. Az eredeti képhez a scriptek nem nyúlnak.
+> **Tesztváltozat.** Valódi képen a mono scriptet eddig egy H-alfa Sh2-114 felvételen (254/1200 Newton, ASI1600MM), az OSC scriptet három ködfelvételen, köztük az IC 1795-ön és az M42-n, a többcsatornás scriptet hat célponton (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173 és NGC 6888) próbáltuk. Az eredeti képhez a scriptek nem nyúlnak.
 
 ### Ami kell hozzá
 
@@ -112,25 +112,30 @@ A részletet egy éles mono kép adja (többnyire a H-alfa), a színt a kissé e
 | 1 | Szélek levágása | Crop |
 | 2 | Élesítés | BlurXTerminator |
 | 3 | Csillagok leválasztása | StarXTerminator, PixelMath |
-| 4–6 | Háttér csatornánként | GradientCorrection |
-| 7 | Zajszűrés | NoiseXTerminator |
-| 8 | Nyújtás | HistogramTransformation, szükség esetén CurvesTransformation |
-| 9 | Részletkép | PixelMath |
-| 10 | Fényes részek visszahúzása | CurvesTransformation vagy HDRMultiscaleTransform |
-| 11 | Helyi kontraszt | LocalHistogramEqualization |
-| 12 | Végső kontraszt | CurvesTransformation |
-| 13 | Porfelhők | CurvesTransformation |
-| 14 | Paletta | PixelMath |
-| 15 | Színátmenet kiegyenlítése | GradientCorrection |
-| 16 | Zöld elszíneződés | SCNR |
-| 17 | Lila elszíneződés | Invert, SCNR |
-| 18 | Por és háttér színe | ColorSaturation vagy CurvesTransformation |
-| 19 | Színek elmosása | Convolution |
-| 20 | Egyesítés és telítettség | LRGBCombination, CurvesTransformation |
-| 21 | Utolsó zajszűrés | NoiseXTerminator |
-| 22 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
+| 4 | Köd élesítése (csak ha a 2. lépésben a „Csak csillagjavítás” volt a választás) | BlurXTerminator |
+| 5–7 | Háttér csatornánként | GradientCorrection |
+| 8 | Zajszűrés | NoiseXTerminator |
+| 9 | Nyújtás | HistogramTransformation, szükség esetén CurvesTransformation |
+| 10 | Részletkép | PixelMath |
+| 11 | Fényes részek visszahúzása | CurvesTransformation vagy HDRMultiscaleTransform |
+| 12 | Helyi kontraszt | LocalHistogramEqualization |
+| 13 | Végső kontraszt | CurvesTransformation |
+| 14 | Porfelhők | CurvesTransformation |
+| 15 | Csatornák összehangolása | LinearFit |
+| 16 | Paletta | PixelMath |
+| 17 | Színátmenet kiegyenlítése | GradientCorrection |
+| 18 | Zöld elszíneződés | SCNR |
+| 19 | Lila elszíneződés | Invert, SCNR |
+| 20 | Por és háttér színe | ColorSaturation vagy CurvesTransformation |
+| 21 | Színek elmosása | Convolution |
+| 22 | Egyesítés és telítettség | LRGBCombination, CurvesTransformation |
+| 23 | Utolsó zajszűrés | NoiseXTerminator |
+| 24 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
+| 25 | Csillagok színe | CurvesTransformation, PixelMath |
 
-**Paletták:** három csatornával SHO, Foraxx, HSO és HOO; H-alfa + OIII képből HOO és dinamikus HOO; H-alfa + SII képből vörös köd, meleg vörös köd, HSS és SHH.
+**Paletták:** három csatornával SHO, Foraxx, HSO és HOO; H-alfa + OIII képből HOO és dinamikus HOO; H-alfa + SII képből vörös köd, meleg vörös köd, HSS és SHH. A **Saját keverés...** gombbal százalékban is megadhatod, melyik csatornából mennyi kerüljön a vörösbe, a zöldbe és a kékbe.
+
+**Választások listája:** a végén a script a H-alfa kép mappájába egy szövegfájlt ment, benne minden lépéssel, a választásoddal és a javaslattól való eltérésekkel.
 
 **Háttér:** ha a köd az egész képet kitölti, a script nem tudja biztosan megkülönböztetni a háttértől. Ezeknél a lépéseknél a saját szemednek higgy.
 
@@ -172,7 +177,7 @@ PixInsight scripts that guide you step by step through processing an image:
 
 At each step it shows 2–5 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
 
-> **Test version.** On real data, the mono script has so far been tried on an H-alpha image of Sh2-114 (10" f/4.7 Newtonian, ASI1600MM) the OSC script on three nebula images, including IC 1795 and M42, and the multichannel script on three targets (Sh2-171, Sh2-114 and IC 1396A). The scripts never modify your original image.
+> **Test version.** On real data, the mono script has so far been tried on an H-alpha image of Sh2-114 (10" f/4.7 Newtonian, ASI1600MM) the OSC script on three nebula images, including IC 1795 and M42, and the multichannel script on six targets (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173 and NGC 6888). The scripts never modify your original image.
 
 ### Requirements
 
@@ -269,25 +274,30 @@ A sharp mono image (usually H-alpha) provides the detail, slightly blurred chann
 | 1 | Crop edges | Crop |
 | 2 | Sharpening | BlurXTerminator |
 | 3 | Star removal | StarXTerminator, PixelMath |
-| 4–6 | Background, per channel | GradientCorrection |
-| 7 | Noise reduction | NoiseXTerminator |
-| 8 | Stretch | HistogramTransformation, CurvesTransformation if needed |
-| 9 | Detail image | PixelMath |
-| 10 | Highlight compression | CurvesTransformation or HDRMultiscaleTransform |
-| 11 | Local contrast | LocalHistogramEqualization |
-| 12 | Final contrast | CurvesTransformation |
-| 13 | Dust clouds | CurvesTransformation |
-| 14 | Palette | PixelMath |
-| 15 | Color gradient removal | GradientCorrection |
-| 16 | Green cast | SCNR |
-| 17 | Magenta cast | Invert, SCNR |
-| 18 | Dust and background tone | ColorSaturation or CurvesTransformation |
-| 19 | Color blur | Convolution |
-| 20 | Combination and saturation | LRGBCombination, CurvesTransformation |
-| 21 | Final noise reduction | NoiseXTerminator |
-| 22 | Star recombination | HistogramTransformation, SCNR, PixelMath |
+| 4 | Nebula sharpening (only if “Star correction only” was chosen in step 2) | BlurXTerminator |
+| 5–7 | Background, per channel | GradientCorrection |
+| 8 | Noise reduction | NoiseXTerminator |
+| 9 | Stretch | HistogramTransformation, CurvesTransformation if needed |
+| 10 | Detail image | PixelMath |
+| 11 | Highlight compression | CurvesTransformation or HDRMultiscaleTransform |
+| 12 | Local contrast | LocalHistogramEqualization |
+| 13 | Final contrast | CurvesTransformation |
+| 14 | Dust clouds | CurvesTransformation |
+| 15 | Channel matching | LinearFit |
+| 16 | Palette | PixelMath |
+| 17 | Color gradient removal | GradientCorrection |
+| 18 | Green cast | SCNR |
+| 19 | Magenta cast | Invert, SCNR |
+| 20 | Dust and background tone | ColorSaturation or CurvesTransformation |
+| 21 | Color blur | Convolution |
+| 22 | Combination and saturation | LRGBCombination, CurvesTransformation |
+| 23 | Final noise reduction | NoiseXTerminator |
+| 24 | Star recombination | HistogramTransformation, SCNR, PixelMath |
+| 25 | Star color | CurvesTransformation, PixelMath |
 
-**Palettes:** SHO, Foraxx, HSO and HOO with three channels; HOO and dynamic HOO from H-alpha + OIII; red nebula, warm red nebula, HSS and SHH from H-alpha + SII.
+**Palettes:** SHO, Foraxx, HSO and HOO with three channels; HOO and dynamic HOO from H-alpha + OIII; red nebula, warm red nebula, HSS and SHH from H-alpha + SII. With the **Custom mix...** button you can set how many percent of each channel goes into red, green and blue.
+
+**List of choices:** at the end the script saves a text file in the folder of the H-alpha image, with every step, your choice and where it differed from the recommendation.
 
 **Background:** when the nebula fills the whole frame, the script cannot reliably tell it from the background. Trust your own eyes in these steps.
 
