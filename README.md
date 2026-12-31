@@ -18,7 +18,7 @@ PixInsight scriptek, amelyek lépésről lépésre végigvezetnek egy kép kidol
 
 Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket javasolja, és leírja, miért. Te választasz, a script megy tovább.
 
-> **Tesztváltozat.** Valódi képen a mono scriptet eddig két H-alfa felvételen (Sh2-114 és NGC 7822; 254/1200 Newton, ASI1600MM), az OSC scriptet öt ködfelvételen, köztük az IC 1795-ön, az M42-n, az NGC 6960-on és az NGC 7023-on, a többcsatornás scriptet hét célponton (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 és NGC 7822) próbáltuk. Az LRGB script valódi képen még nem futott, csak szimulált képeken; a megállás és folytatás eddig a mono és az OSC scriptben van valódi képen kipróbálva. Az eredeti képhez a scriptek nem nyúlnak.
+> **Tesztváltozat.** Valódi képen a mono scriptet eddig két H-alfa felvételen (Sh2-114 és NGC 7822; 254/1200 Newton, ASI1600MM), az OSC scriptet öt ködfelvételen, köztük az IC 1795-ön, az M42-n, az NGC 6960-on és az NGC 7023-on, a többcsatornás scriptet hét célponton (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 és NGC 7822) próbáltuk. Az LRGB script valódi képen eddig egy galaxison, az M101-en futott. A megállás és folytatás az LRGB scriptben valódi képen még nincs kipróbálva. Az eredeti képhez a scriptek nem nyúlnak.
 
 ### Ami kell hozzá
 
@@ -125,11 +125,16 @@ A részletet az L adja (nélküle az R, a G és a B átlaga), a színt a kalibr�
 | 16 | Por és háttér színe | ColorSaturation vagy CurvesTransformation |
 | 17 | Színek elmosása | Convolution |
 | 18 | Egyesítés és telítettség | LRGBCombination, CurvesTransformation |
-| 19 | Utolsó zajszűrés | NoiseXTerminator |
-| 20 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
-| 21 | Csillagok színe | CurvesTransformation, PixelMath |
+| 19 | Háttér színe maszkkal | Convolution, CurvesTransformation, PixelMath |
+| 20 | Utolsó zajszűrés | NoiseXTerminator |
+| 21 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
+| 22 | Csillagok színe | Invert, SCNR, CurvesTransformation, PixelMath |
 
 **Szűrők:** az SPCC a kezdőablakban kiválasztott szűrőkészlet görbéivel számol, ezek a PixInsight saját szűrő-adatbázisából jönnek. A script az utolsó választást megjegyzi. A kamera érzékenységét az „Ideal QE curve” görbével veszi figyelembe; ez a fájl elején, a `qe` sorban írható át. Az SPCC-hez legalább az egyik képen legyen asztrometriai megoldás.
+
+**Háttér színe maszkkal:** a script a részletkép fényességéből maszkot készít, amely a galaxist vagy a ködöt védi, és csak a háttér színességét csökkenti. Így eltűnnek a háttér színfoltjai, a célpont színe pedig megmarad. A leválasztott csillagokat nem érinti. Ha a célpont kitölti a képet, a script a változatlant ajánlja; ha valódi, halvány por van körülötte, válassz enyhébbet.
+
+**Csillagok színe:** az erősítés előtt a script kiveszi a csillagokból a lila színhibát. Galaxisnál nézd meg a rózsaszín hidrogénes csomókat is: ha a StarXTerminator csillagnak vette őket, kifehéredhetnek. A „Változatlan” megtartja a színüket.
 
 ### A többcsatornás script lépései
 
@@ -234,7 +239,7 @@ PixInsight scripts that guide you step by step through processing an image:
 
 At each step it shows 2–5 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
 
-> **Test version.** On real data, the mono script has so far been tried on two H-alpha images (Sh2-114 and NGC 7822; 10" f/4.7 Newtonian, ASI1600MM), the OSC script on five nebula images, including IC 1795, M42, NGC 6960 and NGC 7023, and the multichannel script on seven targets (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 and NGC 7822). The LRGB script has not been run on real data yet, only on simulated images; pausing and continuing has so far been tried on real data in the mono and OSC scripts only. The scripts never modify your original image.
+> **Test version.** On real data, the mono script has so far been tried on two H-alpha images (Sh2-114 and NGC 7822; 10" f/4.7 Newtonian, ASI1600MM), the OSC script on five nebula images, including IC 1795, M42, NGC 6960 and NGC 7023, and the multichannel script on seven targets (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 and NGC 7822). The LRGB script has so far been run on one real target, the galaxy M101. Pausing and continuing has not been tried on real data in the LRGB script yet. The scripts never modify your original image.
 
 ### Requirements
 
@@ -343,11 +348,16 @@ L provides the detail (without it, the average of R, G and B), and R, G and B, c
 | 16 | Dust and background tone | ColorSaturation or CurvesTransformation |
 | 17 | Color blur | Convolution |
 | 18 | Combination and saturation | LRGBCombination, CurvesTransformation |
-| 19 | Final noise reduction | NoiseXTerminator |
-| 20 | Star recombination | HistogramTransformation, SCNR, PixelMath |
-| 21 | Star color | CurvesTransformation, PixelMath |
+| 19 | Background color with a mask | Convolution, CurvesTransformation, PixelMath |
+| 20 | Final noise reduction | NoiseXTerminator |
+| 21 | Star recombination | HistogramTransformation, SCNR, PixelMath |
+| 22 | Star color | Invert, SCNR, CurvesTransformation, PixelMath |
 
 **Filters:** SPCC uses the curves of the filter set chosen in the start window, taken from PixInsight's own filter database. The script remembers the last choice. The camera sensitivity is taken as the “Ideal QE curve”; you can change it in the `qe` line at the top of the file. For SPCC, at least one of the images needs an astrometric solution.
+
+**Background color with a mask:** the script makes a mask from the brightness of the detail image. It protects the galaxy or nebula, and only the background loses color. The color patches of the background disappear while the target keeps its color. Separated stars are not affected. If the target fills the frame, the script recommends leaving the image unchanged; if there is real faint dust around it, choose a milder variant.
+
+**Star color:** before strengthening the colors, the script removes the purple cast from the stars. For a galaxy, check the pink hydrogen regions too: if StarXTerminator took them for stars, they may turn white. “Unchanged” keeps their color.
 
 ### Steps of the multichannel script
 
