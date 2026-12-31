@@ -22,7 +22,7 @@
 #feature-info  Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided OSC Processing";
-var HK_VERSION = "1.20";
+var HK_VERSION = "1.21";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -2205,6 +2205,80 @@ function hkRole( key )
    return key == "kep" ? "" : key == "csillagtalan" ? L( "_csillagtalan", "_starless" ) : L( "_csillagok", "_stars" );
 }
 
+// A megállások fájljai ebbe az almappába kerülnek, a végén a script felajánlja a törlésüket.
+var HK_PAUSE_DIR = "pause_temp";
+var hkTemps = [];   // ennek a kidolgozásnak az eddigi megállásai (állapotfájlok)
+
+function hkPauseSubfolder( dir )
+{
+   let sub = dir + ( /[\/\\]$/.test( dir ) ? "" : "/" ) + HK_PAUSE_DIR;
+   try
+   {
+      if ( !File.directoryExists( sub ) )
+         File.createDirectory( sub, true );
+      if ( File.directoryExists( sub ) )
+         return sub;
+   }
+   catch ( e )
+   {
+      console.warningln( "** " + e );
+   }
+   console.warningln( "** " + L( "Az almappát nem sikerült létrehozni, a fájlok a kép mellé kerülnek: %1", "The subfolder could not be created, so the files go next to the image: %1", sub ) );
+   return dir;
+}
+
+// A kész kidolgozás után: törölje-e a megállásokhoz mentett fájlokat?
+function hkCleanPause()
+{
+   let files = [], add = p => {
+      if ( p && files.indexOf( p ) < 0 && File.exists( p ) )
+         files.push( p );
+   };
+   for ( let path of hkTemps )
+      try
+      {
+         if ( File.exists( path ) )
+            for ( let f of hkLoadPaused( path ).fajlok )
+               add( f.fajl );
+         add( path );
+      }
+      catch ( e )
+      {
+         console.warningln( "** " + path + ": " + e );
+      }
+   if ( files.length == 0 ||
+        !hkAsk( L( "<p>A megállásokhoz %1 ideiglenes fájl készült. Töröljem őket?</p><p>A megnyitott félbehagyott képek ablaka is bezárul. A kész kép, a választásaid listája és az eredeti kép megmarad.</p>",
+                   "<p>%1 temporary files were saved when you paused. Delete them?</p><p>The windows of the paused images will be closed too. The finished image, the list of your choices and the original image are kept.</p>", files.length ) ) )
+      return;
+   let failed = [];
+   for ( let win of ImageWindow.windows.slice() )
+      if ( files.some( f => hkSamePath( win.filePath, f ) ) )
+         win.forceClose();
+   for ( let f of files )
+      try
+      {
+         File.remove( f );
+      }
+      catch ( e )
+      {
+         failed.push( f );
+      }
+   // Az almappa csak akkor törlődik, ha üres maradt.
+   for ( let dir of files.map( f => File.extractDrive( f ) + File.extractDirectory( f ) ).filter( ( d, i, a ) => a.indexOf( d ) == i && d.replace( /^.*[\/\\](?=.)/, "" ).replace( /[\/\\]$/, "" ) == HK_PAUSE_DIR ) )
+      try
+      {
+         File.removeDirectory( dir );
+      }
+      catch ( e )
+      {
+         // más kidolgozás fájljai is vannak benne
+      }
+   if ( failed.length )
+      console.warningln( "** " + L( "Ezeket nem sikerült törölni: %1", "These could not be deleted: %1", failed.join( ", " ) ) );
+   else
+      console.noteln( "<end><cbr>* " + L( "Az ideiglenes fájlok törölve.", "The temporary files have been deleted." ) );
+}
+
 // Az eredeti kép mappája, vagy amit a felhasználó választ; null, ha egyik sincs.
 function hkPauseFolder( src )
 {
@@ -2227,6 +2301,7 @@ function hkPause( state, i, src, baseId )
    let sources = hkSourceMap( src ), dir = hkPauseFolder( hkFolderSource( src ) );
    if ( !dir )
       return false;
+   dir = hkPauseSubfolder( dir );
    let now = hkStamp( new Date ), base = dir + ( /[\/\\]$/.test( dir ) ? "" : "/" ) + baseId + "_folytatas_" + now.file, path = base + ".json";
    console.noteln( "<end><cbr>* " + L( "A félbehagyott kidolgozás mentése...", "Saving the paused processing..." ) );
    console.flush();
@@ -2254,10 +2329,11 @@ function hkPause( state, i, src, baseId )
       program: HK_TITLE, verzio: HK_VERSION, mikor: now.text,
       lepes: hkSteps[i].nev.hu, lepesNev: hkFreeze( hkSteps[i].nev ), szam: i + 1,
       baseId: baseId, forras: forras, kepek: kepek, fajlok: saved.map( e => e.info ),
+      recept: hkRecipe, elozmeny: hkTemps,
       linear: !!state.linear, adatok: hkStateData( state ), szurok: HK.szurok || null, rgbKalibral: !!HK.rgbKalibral,
       log: state.log.map( hkFreeze ),
       rec: state.rec.map( e => ( { nev: hkFreeze( e.nev ), v: hkFreeze( e.v ), leiras: hkFreeze( e.leiras ), javaslat: hkFreeze( e.javaslat ),
-                                   jegyzet: hkFreeze( e.jegyzet ), meres: e.meres ? hkInBoth( e.meres ) : null } ) )
+                                   jegyzet: hkFreeze( e.jegyzet ), kezi: !!e.kezi, sorszam: e.sorszam || 0, meres: e.meres ? hkInBoth( e.meres ) : null } ) )
    };
    // Csak ASCII-karakterek, így a fájl kódolása nem számít.
    let text = JSON.stringify( data, null, 1 ).replace( /[^\x00-\x7e]/g, c => "\\u" + ( "000" + c.charCodeAt( 0 ).toString( 16 ) ).slice( -4 ) );
@@ -2437,7 +2513,9 @@ function hkResume()
       state.starK = 0;   // a csillagok újbóli visszatétele eldobná a kézi módosítást
    state.log = data.log.map( hkThaw ).concat( [ note ] );
    state.rec = data.rec.map( e => ( { nev: hkThaw( e.nev ), v: hkThaw( e.v ), leiras: hkThaw( e.leiras ), javaslat: hkThaw( e.javaslat ),
-                                      jegyzet: hkThaw( e.jegyzet ), meres: e.meres ? lines( e.meres ) : null } ) ).concat( [ { jegyzet: note } ] );
+                                      jegyzet: hkThaw( e.jegyzet ), kezi: e.kezi, sorszam: e.sorszam, meres: e.meres ? lines( e.meres ) : null } ) ).concat( [ { jegyzet: note, kezi: changed.length > 0 } ] );
+   hkRecipe = data.recept || null;
+   hkTemps = ( data.elozmeny || [] ).concat( [ found.path ] );
    return { path: found.path, i: i, baseId: data.baseId, src: hkSourceFrom( sources, i == 0 ? data.forras : {} ), state: state };
 }
 
@@ -2482,6 +2560,298 @@ function hkForget( back )
 {
    if ( back )
       hkRememberPaused( hkPausedList().filter( p => p != back.path ) );
+}
+
+// ---------------------------------------------------------------------------
+// BETÖLTÖTT VÁLASZTÁSOK: egy korábbi txt alapján a script magától végigmegy a lépéseken
+// ---------------------------------------------------------------------------
+
+// Az éppen futó lista: { fajl, elemek: [ { lepes, szam, eredeti, nev } | { lepes, jegyzet } ], meddig }, vagy null.
+// lepes és meddig: a lépés magyar neve; szam: a választás sorszáma, 0 = kihagyás; meddig: ettől a lépéstől kérdez.
+var hkRecipe = null;
+
+function hkStepIndex( nev )
+{
+   return hkSteps.findIndex( s => s.nev.hu == nev );
+}
+
+// Melyik lépés nevével kezdődik a szöveg ("lépés: változat")? { lepes, nev }, vagy null.
+function hkSplitChoice( text )
+{
+   let best = null;
+   for ( let s of hkSteps )
+      for ( let n of [ s.nev.hu, s.nev.en ] )
+         if ( text.indexOf( n + ":" ) == 0 && ( !best || n.length > best.n ) )
+            best = { lepes: s.nev.hu, nev: text.substr( n.length + 1 ).trim(), n: n.length };
+   return best;
+}
+
+// Ha a fájl UTF-8 bájtjai külön betűként jönnek vissza, összerakja őket.
+function hkDecode( text )
+{
+   try
+   {
+      return decodeURIComponent( escape( text ) );
+   }
+   catch ( e )
+   {
+      return text;   // már jó
+   }
+}
+
+// A választások listája a txt soraiból. A régi, számpárok nélküli listát is érti, ott a nevek döntenek.
+function hkParseRecipe( text )
+{
+   let lines = hkDecode( String( text ) ).replace( /^\ufeff/, "" ).split( /\r\n|\r|\n/ ), pair = /^\s*(\d+)\s*=\s*(\d+|-)(?:\s+(.*?))?\s*$/;
+   let pairs = lines.some( l => pair.test( l ) ), items = [], note = null, start = !pairs;
+   let add = item => {
+      if ( note != null )
+         items.push( { lepes: item.lepes, jegyzet: note } );
+      note = null;
+      items.push( item );
+   };
+   for ( let l of lines )
+   {
+      let m = pair.exec( l );
+      start = start || m != null || /^(Újrafuttatás|Rerun)/.test( l );
+      if ( !start )
+         continue;
+      let n = /^\s*--\s+(.*)$/.exec( l );
+      if ( n )
+      {
+         if ( pairs || /kézzel módosított|by hand/.test( n[1] ) )
+            note = n[1];
+         continue;
+      }
+      if ( pairs )
+      {
+         if ( !m )
+            continue;
+         let rest = m[3] || "", from = /\s*\[(\d+)\]$/.exec( rest );
+         let c = hkSplitChoice( rest.replace( /\s*\[\d+\]$/, "" ) );
+         // Név nélkül csak a lépés száma marad.
+         let s = c ? c.lepes : hkSteps[m[1] - 1] ? hkSteps[m[1] - 1].nev.hu : null;
+         if ( s != null )
+            add( { lepes: s, szam: m[2] == "-" ? null : parseInt( m[2] ), eredeti: from ? parseInt( from[1] ) : null, nev: c ? c.nev : "" } );
+         continue;
+      }
+      m = /^ ?[ *] {1,2}\d+\.\s+(.*)$/.exec( l );
+      let c = m ? hkSplitChoice( m[1].replace( /\s+\[(javaslat|recommended): .*\]$/, "" ) ) : null;
+      if ( c )
+         add( { lepes: c.lepes, szam: /^(kihagyva|skipped)$/.test( c.nev ) ? 0 : null, eredeti: null, nev: c.nev } );
+   }
+   return items;
+}
+
+// Melyik változat felel meg a betöltött sornak? -1: egyik sem.
+// Ha a számot nem írták át, a név dönt, mert a változatok sorszáma verziónként eltérhet.
+function hkRecipeVariant( item, variants )
+{
+   if ( item.szam == null || item.szam === item.eredeti )
+   {
+      let byName = variants.findIndex( v => {
+         let n = hkInBoth( () => String( v.nev ) );
+         return n.hu == item.nev || n.en == item.nev;
+      } );
+      if ( byName >= 0 || item.nev != "" )
+         return byName;
+   }
+   return item.szam >= 1 && item.szam <= variants.length ? item.szam - 1 : -1;
+}
+
+// A számpárok, amelyekkel a feldolgozás később megismételhető.
+function hkRecipeLines( state )
+{
+   let t = [ "", L( "Újrafuttatáshoz (lépés = választás). Ezt a fájlt a script induláskor be tudja tölteni. A második számot átírhatod; 0 = a lépés kihagyása.",
+                    "Rerun data (step = choice). The script can load this file when it starts. You can change the second number; 0 = skip the step." ) ];
+   for ( let e of state.rec )
+      if ( e.jegyzet )
+      {
+         if ( e.kezi )
+            t.push( "  -- " + e.jegyzet );
+      }
+      else
+      {
+         let i = hkSteps.findIndex( s => s.nev.hu == e.nev.hu ) + 1, n = ( i < 10 ? " " : "" ) + i;
+         t.push( "  " + n + " = " + ( e.v == null ? "0" : e.sorszam ? e.sorszam : "-" ) + "   " + e.nev + ": " + ( e.v == null ? L( "kihagyva", "skipped" ) : e.v ) + ( e.sorszam ? "  [" + e.sorszam + "]" : "" ) );
+      }
+   return t;
+}
+
+// Az induló ablak: új kidolgozás, vagy egy korábbi txt választásainak a betöltése.
+class HKStartDialog extends Dialog
+{
+   constructor( src )
+   {
+      super();
+      this.recipe = null;
+      this.windowTitle = HK_TITLE + " " + HK_VERSION;
+      this.head = new Label( this );
+      this.head.useRichText = true;
+      this.head.wordWrapping = true;
+      this.head.setScaledMinWidth( 620 );
+      this.info = new Label( this );
+      this.info.wordWrapping = true;
+      this.untilLabel = new Label( this );
+      this.until = new ComboBox( this );
+      this.langButtons = [ "hu", "en" ].map( lang => {
+         let b = new PushButton( this );
+         b.text = lang.toUpperCase();
+         b.onClick = () => {
+            hkSetLanguage( lang );
+            this.refresh();
+         };
+         return b;
+      } );
+      this.loadButton = new PushButton( this );
+      this.loadButton.onClick = () => {
+         let d = new OpenFileDialog;
+         d.caption = String( L( "Melyik választáslistát töltsem be?", "Which list of choices should be loaded?" ) );
+         d.filters = [ [ String( L( "Szövegfájl", "Text file" ) ), "*.txt" ] ];
+         if ( src.filePath )
+            d.initialPath = File.extractDrive( src.filePath ) + File.extractDirectory( src.filePath );
+         if ( d.execute() )
+            this.load( String( d.filePath || d.fileName ) );
+      };
+      this.startButton = new PushButton( this );
+      this.startButton.defaultButton = true;
+      this.startButton.onClick = () => this.ok();
+      this.cancelButton = new PushButton( this );
+      this.cancelButton.onClick = () => this.cancel();
+
+      let top = new HorizontalSizer, middle = new HorizontalSizer, bottom = new HorizontalSizer;
+      top.spacing = middle.spacing = bottom.spacing = 8;
+      top.addStretch();
+      for ( let b of this.langButtons )
+         top.add( b );
+      middle.add( this.untilLabel );
+      middle.add( this.until, 100 );
+      bottom.add( this.loadButton );
+      bottom.addStretch();
+      bottom.add( this.startButton );
+      bottom.add( this.cancelButton );
+      this.sizer = new VerticalSizer;
+      this.sizer.margin = 12;
+      this.sizer.spacing = 10;
+      this.sizer.add( top );
+      this.sizer.add( this.head );
+      this.sizer.add( this.info );
+      this.sizer.add( middle );
+      this.sizer.add( bottom );
+      this.refresh();
+      this.adjustToContents();
+   }
+
+   load( path )
+   {
+      try
+      {
+         let items = hkParseRecipe( File.readTextFile( path ) );
+         if ( !items.some( e => e.jegyzet === undefined ) )
+            throw new Error( L( "Ebben a fájlban nem találok választásokat.", "No choices were found in this file." ) );
+         this.recipe = { fajl: path, elemek: items, meddig: null };
+      }
+      catch ( e )
+      {
+         hkError( L( "<p>A választások listáját nem sikerült betölteni:</p><p>%1</p>", "<p>The list of choices could not be loaded:</p><p>%1</p>", e ) );
+      }
+      this.refresh();
+   }
+
+   refresh()
+   {
+      let r = this.recipe;
+      this.langButtons[0].enabled = hkLang != "hu";
+      this.langButtons[1].enabled = hkLang != "en";
+      this.head.text = String( L( "<p><b>Új kidolgozás</b><br/>Végigmehetsz a lépéseken magad, vagy betöltheted egy korábbi kidolgozás választásainak a txt-fájlját, és a script azokat magától lefuttatja.</p>",
+                                  "<p><b>New processing</b><br/>You can go through the steps yourself, or load the txt file with the choices of an earlier processing, and the script runs them by itself.</p>" ) );
+      this.info.text = String( r ? L( "Betöltve: %1 (%2 választás)", "Loaded: %1 (%2 choices)", r.fajl.replace( /^.*[\/\\]/, "" ), r.elemek.filter( e => e.jegyzet === undefined ).length )
+                                 : L( "Nincs betöltött lista.", "No list is loaded." ) );
+      this.untilLabel.text = String( L( "Meddig menjen magától?", "How far should it run by itself?" ) );
+      hkSteps.forEach( ( s, i ) => {
+         let text = String( i == 0 ? L( "A végéig", "To the end" ) : L( "Álljon meg itt: %1. %2", "Stop at: %1. %2", i + 1, s.nev ) );
+         if ( this.filled )
+            this.until.setItemText( i, text );
+         else
+            this.until.addItem( text );
+      } );
+      this.filled = true;
+      this.until.enabled = r != null;
+      this.loadButton.text = String( L( "Választások betöltése...", "Load choices..." ) );
+      this.startButton.text = String( L( "Indítás", "Start" ) );
+      this.cancelButton.text = String( L( "Mégsem", "Cancel" ) );
+   }
+
+   result()
+   {
+      if ( this.recipe && this.until.currentItem > 0 )
+         this.recipe.meddig = hkSteps[this.until.currentItem].nev.hu;
+      return this.recipe;
+   }
+}
+
+// Hamis, ha a felhasználó nem akarja elkezdeni.
+function hkStart( src )
+{
+   let dialog = new HKStartDialog( src );
+   if ( !dialog.execute() )
+      return false;
+   hkRecipe = dialog.result();
+   return true;
+}
+
+// Az i. lépés a betöltött lista alapján. null: ezt a lépést a felhasználó dönti el; "pause": meg kell állni;
+// különben ugyanaz, mint a hkRunStep eredménye.
+function hkReplay( i, state )
+{
+   if ( !hkRecipe )
+      return null;
+   let step = hkSteps[i], until = hkRecipe.meddig == null ? -1 : hkStepIndex( hkRecipe.meddig );
+   if ( until >= 0 && i >= until )
+   {
+      console.noteln( "<end><cbr>* " + L( "A betöltött választások idáig tartottak, innen te döntesz.", "The loaded choices were set to run up to this point; from here you decide." ) );
+      hkRecipe = null;
+      return null;
+   }
+
+   // Itt kézi módosítás volt, azt nem lehet megismételni.
+   let n = hkRecipe.elemek.findIndex( e => e.lepes == step.nev.hu && e.jegyzet !== undefined );
+   if ( n >= 0 )
+   {
+      let note = hkRecipe.elemek.splice( n, 1 )[0].jegyzet;
+      if ( hkAsk( L( "<p>A betöltött kidolgozásban a(z) %1. lépés (%2) előtt kézzel módosítottál a képen:</p><p>%3</p><p>Megálljak most, hogy ezt újra megcsinálhasd? A folytatás után a lista onnan megy tovább.</p>",
+                     "<p>In the loaded processing the image was modified by hand before step %1 (%2):</p><p>%3</p><p>Stop now so that you can do it again? After you continue, the list goes on from there.</p>", i + 1, step.nev, note ) ) )
+         return "pause";
+   }
+
+   let item = hkRecipe.elemek.find( e => e.lepes == step.nev.hu && e.jegyzet === undefined );
+   if ( !item )
+   {
+      console.warningln( "** " + L( "A betöltött listában nincs ilyen lépés, ezért itt te döntesz: %1", "The loaded list has no such step, so you decide here: %1", step.nev ) );
+      return null;
+   }
+   if ( item.szam === 0 )
+      return step.required || step.stretches ? null : { action: "skip" };
+   try
+   {
+      console.show();
+      console.noteln( "<end><cbr><br>* " + L( "%1/%2. lépés: %3 - a betöltött választás...", "Step %1 of %2: %3 - loaded choice...", i + 1, hkSteps.length, step.nev ) );
+      console.flush();
+      CoreApplication.processEvents();
+      let variants = step.variants( state ), k = hkRecipeVariant( item, variants );
+      if ( k < 0 )
+         throw new Error( L( "nincs ilyen változat: %1", "there is no such variant: %1", item.nev || item.szam ) );
+      console.writeln( "<end><cbr>  " + variants[k].nev );
+      console.flush();
+      let start = Date.now(), picked = hkCompute( step, variants[k], state, state.win );
+      console.noteln( "<end><cbr>* " + L( "Idő: %1 s", "Time: %1 s", ( ( Date.now() - start )/1000 ).toFixed( 1 ) ) );
+      return hkNextState( step, state, picked, variants[k], k, null, null, true );
+   }
+   catch ( e )
+   {
+      console.warningln( "** " + L( "A betöltött választás itt nem futtatható, ezért te döntesz: %1", "The loaded choice cannot be run here, so you decide: %1", e ) );
+      return null;
+   }
 }
 
 // ---------------------------------------------------------------------------
@@ -2676,6 +3046,27 @@ function hkApplicable( step, state )
    return ( !step.needsStars || state.stars != null ) && ( !step.when || step.when( state ) );
 }
 
+// Az állapot a választás után. suggested: a javasolt változat neve, ha mást választott a felhasználó.
+function hkNextState( step, state, picked, variant, index, suggested, figures, loaded )
+{
+   return { action: "next", state: {
+      win: picked.win,
+      stars: picked.stars,
+      stretch: picked.stretch,
+      dualband: picked.dualband,
+      late: picked.late,
+      dust: picked.dust,
+      starK: picked.starK,
+      linear: state.linear && !step.stretches,
+      starless: step.needsStars ? state.win : state.starless,
+      starsBack: !!step.needsStars || !!state.starsBack,
+      log: state.log.concat( [ suggested == null && !loaded
+                               ? L( "%1: %2 (javasolt)", "%1: %2 (recommended)", step.nev, variant.nev )
+                               : L( "%1: %2", "%1: %2", step.nev, variant.nev ) ] ),
+      rec: state.rec.concat( [ { nev: step.nev, v: variant.nev, sorszam: index + 1, leiras: variant.leiras, meres: figures, javaslat: suggested } ] )
+   } };
+}
+
 // area: a kivágat közepe a kép arányában; csak a kivágaton próbáló lépéseknél kell.
 function hkRunStep( i, state, canBack, area )
 {
@@ -2774,23 +3165,7 @@ function hkRunStep( i, state, canBack, area )
    if ( picked == null )
       return { action: choice.action };
 
-   return { action: "next", state: {
-      win: picked.win,
-      stars: picked.stars,
-      stretch: picked.stretch,
-      dualband: picked.dualband,
-      late: picked.late,
-      dust: picked.dust,
-      starK: picked.starK,
-      linear: state.linear && !step.stretches,
-      starless: step.needsStars ? state.win : state.starless,
-      starsBack: !!step.needsStars || !!state.starsBack,
-      log: state.log.concat( [ choice.index == suggestion.index
-                               ? L( "%1: %2 (javasolt)", "%1: %2 (recommended)", step.nev, variants[choice.index].nev )
-                               : L( "%1: %2", "%1: %2", step.nev, variants[choice.index].nev ) ] ),
-      rec: state.rec.concat( [ { nev: step.nev, v: variants[choice.index].nev, leiras: variants[choice.index].leiras, meres: figures,
-                                 javaslat: choice.index == suggestion.index ? null : variants[suggestion.index].nev } ] )
-   } };
+   return hkNextState( step, state, picked, variants[choice.index], choice.index, suggestion.index == choice.index ? null : variants[suggestion.index].nev, figures );
 }
 
 function hkShow( win, id )
@@ -2814,12 +3189,10 @@ function hkReport( state, src, result )
              L( "Dátum: %1", "Date: %1", d.getFullYear() + "-" + two( d.getMonth() + 1 ) + "-" + two( d.getDate() ) + " " + two( d.getHours() ) + ":" + two( d.getMinutes() ) ),
              L( "Kész kép: %1", "Result: %1", result ), L( "Felhasznált kép: %1", "Image used: %1", src.mainView.id + ( src.filePath ? "  (" + String( src.filePath ).replace( /^.*[\/\\]/, "" ) + ")" : "" ) ) ];
    t.push( "", L( "Választások (a * jelnél mást választottál, mint a javaslat):", "Choices (* marks where you chose something other than the recommendation):" ) );
-   let count = 0;
    state.rec.forEach( e => {
       if ( e.jegyzet )
          return t.push( "  -- " + e.jegyzet );
-      ++count;
-      let n = ( count < 10 ? " " : "" ) + count + ". ";
+      let count = hkSteps.findIndex( q => q.nev.hu == e.nev.hu ) + 1, n = ( count < 10 ? " " : "" ) + count + ". ";
       if ( e.v == null )
          return t.push( "  " + n + e.nev + ": " + L( "kihagyva", "skipped" ) );
       t.push( ( e.javaslat == null ? "  " : "* " ) + n + e.nev + ": " + e.v + ( e.javaslat == null ? "" : "  [" + L( "javaslat: %1", "recommended: %1", e.javaslat ) + "]" ) );
@@ -2829,7 +3202,7 @@ function hkReport( state, src, result )
          for ( let line of e.meres() )
             t.push( "          " + line );
    } );
-   return t.map( String );
+   return t.concat( hkRecipeLines( state ) ).map( String );
 }
 
 // UTF-8 szövegfájl. A kiírás után a méretből látszik, jó kódolással ment-e ki; ha nem, bájtonként írja újra.
@@ -3010,12 +3383,24 @@ function hkMain()
 
    let baseId = back ? back.baseId : src.mainView.id;
    if ( !back )
+   {
       hkOriginal = src;
+      hkRecipe = null;
+      hkTemps = [];
+      if ( !hkStart( src ) )
+         return;
+   }
    let history = [];   // { i, state } - ide lehet visszalépni
    try
    {
       let state = back ? back.state : { win: hkClone( src, "HK_munka" ), stars: null, stretch: null, dualband: hkIsDualband( src ), dust: false,
                     linear: true, log: [], rec: [], starless: null, starsBack: false };
+      if ( !back && hkRecipe )
+      {
+         let note = L( "Betöltött választások: %1", "Loaded choices: %1", hkRecipe.fajl.replace( /^.*[\/\\]/, "" ) );
+         state.log.push( note );
+         state.rec.push( { jegyzet: note } );
+      }
       let i = back ? back.i : 0, area = null;   // a kiválasztott hely a következő ilyen lépésnél is megmarad
       while ( i < hkSteps.length )
       {
@@ -3027,7 +3412,13 @@ function hkMain()
          let r;
          try
          {
-            r = hkSteps[i].crop ? hkPickArea( i, state, history.length > 0, area ) : null;
+            let auto = hkReplay( i, state );
+            if ( auto == "pause" )
+               r = { action: "pause" };
+            else if ( auto )
+               r = auto;
+            else
+               r = hkSteps[i].crop ? hkPickArea( i, state, history.length > 0, area ) : null;
             if ( r && r.area )
                area = r.area;
             if ( !r || r.action == "start" )
@@ -3061,6 +3452,7 @@ function hkMain()
          }
          else if ( r.action == "back" )
          {
+            hkRecipe = null;   // aki visszalép, maga akar dönteni
             let h = history.pop();
             hkDiscard( state, h.state );
             state = h.state;
@@ -3078,6 +3470,7 @@ function hkMain()
       }
       hkFinish( state, baseId, src );
       hkForget( back );
+      hkCleanPause();
    }
    catch ( e )
    {
