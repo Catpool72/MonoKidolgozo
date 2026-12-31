@@ -24,7 +24,7 @@
 #feature-info  Guided step-by-step processing of linear narrowband masters (H-alpha, SII, OIII) with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided Multichannel Processing";
-var HK_VERSION = "1.24";
+var HK_VERSION = "1.25";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -1747,6 +1747,7 @@ hkGradientStep( "O", L( "Háttér: OIII", "Background: OIII" ) ),
             id[k] = work.w[k].mainView.id;
          let e = f( id );
          work.put( "C", hkCombine( "HK_szin", work.w.H, e[0], e[1], e[2] ) );
+         work.m.voroskek = false;
          work.m.voros = e[0] == id.H;   // a H-alfa vörös: a vörös köd itt nem elszíneződés
       } } );
       let mapped = ( a, b, c ) => i => [ i[a], i[b], i[c] ];
@@ -1887,7 +1888,9 @@ hkGradientStep( "O", L( "Háttér: OIII", "Background: OIII" ) ),
            hkExecute( P, win );
         } }
    ],
-   suggest: ( M, state ) => state.m.voros
+   suggest: ( M, state ) => state.m.voroskek
+      ? { index: 3, miert: L( "a vörös köd mellett így lesz kék a háttér, a köd színe pedig alig változik. Ha semleges hátteret szeretnél, válaszd a változatlant", "this makes the background blue next to the red nebula, while the nebula hardly changes. For a neutral background, choose unchanged" ) }
+      : state.m.voros
       ? { index: 0, miert: L( "vörös ködhöz a semleges háttér illik", "a neutral background suits a red nebula" ) }
       : ( { index: 1, miert: L( "így a háttér kékebb lesz, a por pedig megtartja a színét. Ha melegebb port szeretnél, nézd meg a következőt, de figyeld a fényes narancs részeket", "this makes the background bluer while the dust keeps its color. For warmer dust, see the next one, but watch the bright orange areas" ) } )
 },
@@ -1910,7 +1913,7 @@ hkGradientStep( "O", L( "Háttér: OIII", "Background: OIII" ) ),
             hkExecute( P, work.edit( "C" ) );
          }
       } ) ) ),
-   suggest: ( M, state ) => state.m.voros
+   suggest: ( M, state ) => state.m.voros && !state.m.voroskek
       ? { index: 2, miert: L( "a vörös ködben nincsenek vékony, más színű élek, amiket ez elmosna, a színzajt viszont jobban eltünteti", "a red nebula has no thin edges of a different color that this could wash out, and it removes color noise better" ) }
       : ( { index: 1, miert: L( "ennyi eltünteti a színzajt, és a szín nem folyik át a porsávok szélén. Nagyíts rá egy sötét sávra, ha erősebbet próbálsz", "this removes color noise without color bleeding across the edges of dust lanes. If you try a stronger one, zoom in on a dark lane" ) } )
 },
@@ -1937,7 +1940,9 @@ hkGradientStep( "O", L( "Háttér: OIII", "Background: OIII" ) ),
          }
       }
    } ) ); },
-   suggest: ( M, state, variants, results ) => state.m.voros && !state.m.eros && hkTopLevel( results[2].F.mainView.image ) > 0.96
+   suggest: ( M, state, variants, results ) => state.m.voroskek && !state.m.eros
+      ? { index: 1, miert: L( "visszahozza a vöröset és a kéket. A legerősebb a kettő közti rózsaszínt is kiemelné", "this brings back the red and the blue. The strongest one would also bring out the pink between them" ) }
+      : state.m.voros && !state.m.eros && hkTopLevel( results[2].F.mainView.image ) > 0.96
       ? { index: 1, miert: L( "a legerősebbnél a köd legfényesebb része már a kiégés határán lenne, és ellaposodna a rajzolata", "with the strongest one the brightest part of the nebula would be close to burning out and lose its structure" ) }
       : state.m.voros && !state.m.eros
       ? { index: 2, miert: L( "a vörös köd így is alig ég ki, és a háttér semleges marad. Ha pasztellesebben szereted, válaszd az élénkebbet", "the red nebula hardly burns out even with this one, and the background stays neutral. If you prefer softer colors, choose the vivid one" ) }
@@ -2150,7 +2155,9 @@ function hkMixVariant( mix, channels )
          };
          work.put( "C", hkCombine( "HK_szin", work.w.H, row( "r" ), row( "g" ), row( "b" ) ) );
          // Vörös köd: a vöröset a H-alfa adja, a másik kettőben pedig jóval gyengébb a H-alfa.
-         work.m.voros = !work.w.O && mix.r.H >= 60 && mix.g.H <= 0.6*mix.r.H && mix.b.H <= 0.6*mix.r.H;
+         work.m.voros = mix.r.H >= 60 && [ mix.g.H, mix.b.H, mix.r.O, work.w.O ? mix.r.S : 0 ].every( q => q <= 0.6*mix.r.H );
+         // Vörös köd kék OIII-mal: ide kék háttér való, és a legerősebb telítés a kettő közti rózsaszínt emelné ki.
+         work.m.voroskek = work.m.voros && !!work.w.O && mix.b.O > 1.2*mix.g.O;
       }
    };
 }
