@@ -22,7 +22,7 @@
 #feature-info  Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided OSC Processing";
-var HK_VERSION = "1.21";
+var HK_VERSION = "1.22";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -2782,7 +2782,8 @@ class HKStartDialog extends Dialog
       this.cancelButton.text = String( L( "Mégsem", "Cancel" ) );
    }
 
-   result()
+   // Nem lehet "result" a neve: az a PixInsight ablakainak saját tulajdonsága.
+   chosenRecipe()
    {
       if ( this.recipe && this.until.currentItem > 0 )
          this.recipe.meddig = hkSteps[this.until.currentItem].nev.hu;
@@ -2796,7 +2797,7 @@ function hkStart( src )
    let dialog = new HKStartDialog( src );
    if ( !dialog.execute() )
       return false;
-   hkRecipe = dialog.result();
+   hkRecipe = dialog.chosenRecipe();
    return true;
 }
 
