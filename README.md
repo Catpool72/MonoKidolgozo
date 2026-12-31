@@ -17,7 +17,7 @@ PixInsight scriptek, amelyek lépésről lépésre végigvezetnek egy kép kidol
 
 Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket javasolja, és leírja, miért. Te választasz, a script megy tovább.
 
-> **Tesztváltozat.** Valódi képen a mono scriptet eddig egy H-alfa Sh2-114 felvételen (254/1200 Newton, ASI1600MM), az OSC scriptet három ködfelvételen, köztük az IC 1795-ön és az M42-n, a többcsatornás scriptet hat célponton (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173 és NGC 6888) próbáltuk. Az eredeti képhez a scriptek nem nyúlnak.
+> **Tesztváltozat.** Valódi képen a mono scriptet eddig egy H-alfa Sh2-114 felvételen (254/1200 Newton, ASI1600MM), az OSC scriptet három ködfelvételen, köztük az IC 1795-ön és az M42-n, a többcsatornás scriptet hét célponton (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 és NGC 7822) próbáltuk. Az eredeti képhez a scriptek nem nyúlnak.
 
 ### Ami kell hozzá
 
@@ -105,6 +105,10 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 
 *IC 1396A (Elefántormány-köd), H-alfa + SII + OIII, SHO paletta*
 
+![NGC 7822 SHO palettával, RGB csillagokkal](images/ngc7822-sho.jpg)
+
+*NGC 7822, H-alfa + SII + OIII, SHO paletta, RGB csillagok*
+
 A részletet egy éles mono kép adja (többnyire a H-alfa), a színt a kissé elmosott csatornák, a csillagok pedig a végén, külön kerülnek vissza.
 
 | # | Lépés | PixInsight-folyamat |
@@ -179,7 +183,7 @@ PixInsight scripts that guide you step by step through processing an image:
 
 At each step it shows 2–5 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
 
-> **Test version.** On real data, the mono script has so far been tried on an H-alpha image of Sh2-114 (10" f/4.7 Newtonian, ASI1600MM) the OSC script on three nebula images, including IC 1795 and M42, and the multichannel script on six targets (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173 and NGC 6888). The scripts never modify your original image.
+> **Test version.** On real data, the mono script has so far been tried on an H-alpha image of Sh2-114 (10" f/4.7 Newtonian, ASI1600MM) the OSC script on three nebula images, including IC 1795 and M42, and the multichannel script on seven targets (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 and NGC 7822). The scripts never modify your original image.
 
 ### Requirements
 
@@ -268,6 +272,10 @@ Save the finished image at the end, because the script does not save it.
 ![IC 1396A, the Elephant's Trunk Nebula, in the SHO palette](images/ic1396a-sho.jpg)
 
 *IC 1396A (Elephant's Trunk Nebula), H-alpha + SII + OIII, SHO palette*
+
+![NGC 7822 in the SHO palette with RGB stars](images/ngc7822-sho.jpg)
+
+*NGC 7822, H-alpha + SII + OIII, SHO palette, RGB stars*
 
 A sharp mono image (usually H-alpha) provides the detail, slightly blurred channels provide the color, and the stars are added back separately at the end.
 
