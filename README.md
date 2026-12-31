@@ -99,7 +99,7 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 
 **Háttér:** három változat közül választhatsz: egyenletes lejtés, ívelt átmenet (ha a sarkok világosabbak a kép közepénél) és teljes. A script a sarkok és a szélek mért fényessége alapján ajánl. Egyenetlen háttérnél a nyújtásban és a porfelhők kiemelésében is óvatosabbat javasol.
 
-**Színek:** az „Elszíneződés” lépés a nyújtás után előjött zöldes és lilás foltokat veszi ki, a telítés előtt. Vörös vagy kékeszöld ködnél a script a változatlant ajánlja, mert a köd színe is elveszne. A „Csillagok színe” a nyújtástól kifehéredett csillagoknak ad élénkebb színt, a köd közben nem változik.
+**Színek:** az „Elszíneződés” lépés a nyújtás után előjött zöldes és lilás foltokat veszi ki, a telítés előtt. Vörös vagy kékeszöld ködnél a script a változatlant ajánlja, mert a köd színe is elveszne. A script azt is méri, mennyire foltos a háttér színe a fényességéhez képest, és ha a porfelhők kiemelése vagy az erősebb telítés foltossá tenné, óvatosabb változatot ajánl. A „Csillagok színe” a nyújtástól kifehéredett csillagoknak ad élénkebb színt, a köd közben nem változik; az erős színeket akkor ajánlja, ha kevés csillag lesz tőle lilás.
 
 ### Az LRGB script lépései
 
@@ -199,7 +199,7 @@ Az élesítés és a zajszűrés változatai egy kivágaton készülnek, a kivá
 
 **Megállás, később folytatom** (a Guided Star Recombination kivételével): bármelyik lépésnél megállhatsz, például hogy kézzel retusálj, vagy másnap folytasd. A script az aktuális lépés előtti állapotot menti az eredeti kép mappájába, és nyitva hagyja a munkaképeket. Ezeken azt csinálsz, amit szeretnél, csak ne vágd, ne forgasd és ne méretezd át őket. A következő indításkor a script megkérdezi, folytassa-e, és a módosított képekkel megy tovább. A listában jelzi, hol módosítottál kézzel. A „Csillagok színe” lépésnél nem lehet megállni; ott lépj vissza egyet. Az OSC script ilyenkor egy rövid megjegyzést is kér arról, mit csináltál, és azt is beírja a listába. Az OSC script a megállások fájljait a kép melletti `pause_temp` mappába menti, és a végén megkérdezi, törölje-e őket.
 
-**Korábbi választások betöltése** (egyelőre csak a Guided OSC Processing scriptben): induláskor betöltheted egy korábbi kidolgozás txt-fájlját, és a script a választásaidat magától lefuttatja, a végéig vagy egy megadott lépésig. A fájl végén lépés = választás párok vannak, például `9 = 2`. A második számot átírhatod, a `0` kihagyja a lépést. A kézi módosításokat nem tudja megismételni: ott megkérdezi, megálljon-e. A régebbi, számpárok nélküli listákat is beolvassa.
+**Korábbi választások betöltése** (egyelőre csak a Guided OSC Processing scriptben): induláskor betöltheted egy korábbi kidolgozás txt-fájlját, és a script a választásaidat magától lefuttatja, a végéig vagy egy megadott lépésig. A fájl végén lépés = választás párok vannak, például `9 = 2`. A második számot átírhatod, a `0` kihagyja a lépést. Ha a lista SPCC-t kér, de a képnek nincs asztrometriai megoldása, a script már az induláskor szól. A kézi módosításokat nem tudja megismételni: ott megkérdezi, megálljon-e. A régebbi, számpárok nélküli listákat is beolvassa.
 
 A **Súgó** gomb erre az oldalra vezet. Az értékeket a fájlok elején, a BEÁLLÍTÁSOK résznél írhatod át.
 
@@ -317,7 +317,7 @@ Save the finished image at the end, because the script does not save it.
 
 **Gradient removal:** there are three variants: even slope, curved gradient (when the corners are brighter than the middle of the image) and full. The recommendation is based on the measured brightness of the corners and edges. If the background is uneven, the script also recommends a more careful choice for the stretch and for the dust step.
 
-**Colors:** the “Color cast” step removes greenish and purplish patches that show up after the stretch, before saturation. For red or teal nebulae the script recommends leaving the image unchanged, because the color of the nebula would be lost too. “Star color” gives stars whitened by the stretch stronger colors, while the nebula stays the same.
+**Colors:** the “Color cast” step removes greenish and purplish patches that show up after the stretch, before saturation. For red or teal nebulae the script recommends leaving the image unchanged, because the color of the nebula would be lost too. The script also measures how patchy the background color is relative to its brightness, and recommends a gentler variant if bringing out the dust or the stronger saturation would make it patchy. “Star color” gives stars whitened by the stretch stronger colors, while the nebula stays the same; the strong colors are recommended if few stars turn purplish.
 
 ### Steps of the LRGB script
 
@@ -415,7 +415,7 @@ You can go back at any time and skip any step except the stretch (in the multich
 
 **Pause, continue later** (except in Guided Star Recombination): you can pause at any step, for example to retouch by hand or to continue the next day. The script saves the state before the current step in the folder of the original image and leaves the working images open. Do whatever you like with them, but do not crop, rotate or resize them. The next time you start the script, it asks whether to continue and goes on with the modified images. The list of choices notes where you made changes by hand. You cannot pause at the “Star color” step; go back one step there. The OSC script also asks for a short note about what you did and adds it to the list. The OSC script saves the files of the pauses in a `pause_temp` folder next to the image, and at the end it asks whether to delete them.
 
-**Loading earlier choices** (for now only in Guided OSC Processing): at the start you can load the txt file of an earlier processing, and the script runs your choices by itself, to the end or up to a given step. The end of the file has step = choice pairs, for example `9 = 2`. You can change the second number; `0` skips the step. It cannot repeat changes made by hand: there it asks whether to stop. Older lists without the pairs can be loaded too.
+**Loading earlier choices** (for now only in Guided OSC Processing): at the start you can load the txt file of an earlier processing, and the script runs your choices by itself, to the end or up to a given step. The end of the file has step = choice pairs, for example `9 = 2`. You can change the second number; `0` skips the step. If the list asks for SPCC but the image has no astrometric solution, the script warns you at the start. It cannot repeat changes made by hand: there it asks whether to stop. Older lists without the pairs can be loaded too.
 
 The **Help** button leads to this page.
 

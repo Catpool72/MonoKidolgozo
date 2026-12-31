@@ -22,7 +22,7 @@
 #feature-info  Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided OSC Processing";
-var HK_VERSION = "1.22";
+var HK_VERSION = "1.23";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -125,9 +125,10 @@ var HK = {
    spccJo:   0.15,                   // ekkora szórásig a szélessávú illesztés is jó
    egyenetlen: 0.08,                 // nyújtott kép: ekkora különbség a sarkok közt már egyenetlen háttér
    szinfolt: 0.05,                   // ekkora zöldes vagy lilás rész már zavaró
-   foltos:   0.008,                  // színfoltok a háttérben: efölött a por kiemelése és az erősebb telítés foltossá teszi a képet
+   foltos:   0.05,                   // színfoltok a háttérben, a háttér fényességéhez képest: efölött a por kiemelése és az erősebb telítés foltossá teszi a képet
    fenyesmag: 0.65,                  // ennél fényesebb nagy folt a nyújtás után már kifakul
    elszin:   [ 0.80, 0.70 ],         // elszíneződés kivétele: SCNR mértéke a zöldre és a lilára
+   lilacsillag: 0.05,                // a csillagpontok ekkora lilás része alatt az erős csillagszín is jó
    csillagszin: [ 0.62, 0.74 ],      // csillagok telítettsége: a görbe közepe (0,50) ide emelkedik
    dualband: 7,                      // kétsávos szűrő sávszélessége nanométerben
    csillag:  [ 25, 10, 5, 2.5 ]      // nagyobb szám = visszafogottabb csillagok
@@ -630,6 +631,7 @@ function hkCast( M )
 
 // Mennyire foltos a háttér színe? A sötétebb mezők színe mennyire tér el a környezetükétől (kékes és barnás,
 // illetve zöldes és lilás irányban). A nagy területen egyforma szín, például egy porfelhőé, nem számít foltnak.
+// Az eredmény a háttér fényességéhez viszonyított érték, mert ugyanakkora eltérés sötét háttéren jobban látszik.
 function hkColorPatches( M )
 {
    if ( M.grids.length < 3 )
@@ -653,7 +655,29 @@ function hkColorPatches( M )
       let v = d.length ? d.reduce( ( a, b ) => a + b, 0 )/d.length : 0;
       total += v*v;
    }
-   return Math.sqrt( total );
+   let back = hkQuantile( hkSort( sum.filter( q => q <= limit ) ), 0.5 )/3;
+   return Math.sqrt( total )/Math.max( back, 0.05 );
+}
+
+// A visszatett csillagok színe a köd nélkül: { szin, lila }, vagy null, ha kevés a mérhető csillagpont.
+// szin: átlagos telítettség; lila: a lilás pontok aránya. A lila nem valódi csillagszín, hanem színhiba.
+function hkStarColors( image, starless )
+{
+   let a = hkReader( image ), b = hkReader( starless ), W = a.width, H = a.height;
+   let step = Math.max( 1, Math.floor( Math.sqrt( W*H/1000000 ) ) ), n = 0, color = 0, purple = 0;
+   for ( let y = 0; y < H; y += step )
+      for ( let x = 0; x < W; x += step )
+      {
+         let c = [ 0, 1, 2 ].map( k => 1 - ( 1 - a.sample( x, y, k ) )/Math.max( 0.02, 1 - b.sample( x, y, k ) ) );
+         let top = Math.max( c[0], c[1], c[2] );
+         if ( top < 0.30 || top > 0.90 )
+            continue;   // háttér, illetve beégett csillagmag
+         ++n;
+         color += 1 - Math.max( 0, Math.min( c[0], c[1], c[2] ) )/top;
+         if ( Math.min( c[0], c[2] ) > c[1] && ( c[0] + c[2] )/2 - c[1] > 0.03 )
+            ++purple;
+      }
+   return n < 200 ? null : { szin: color/n, lila: purple/n };
 }
 
 // Nagyon megnőttek a színfoltok?
@@ -897,7 +921,7 @@ function hkFigures( kind, names, sets, info )
       {
          let M = images.map( hkMeasure );
          return table( () => [ L( "színesség", "color" ), L( "zöldes", "green" ), L( "lilás", "purple" ), L( "sarkok", "corners" ), L( "színfolt", "patches" ) ],
-                       [ M.map( m => hundred( hkChroma( m ) ) ), M.map( m => pc( m.green ) ), M.map( m => pc( m.magenta ) ), M.map( m => hundred( hkCornerColor( m ) ) ), M.map( m => ( 1000*hkColorPatches( m ) ).toFixed( 1 ) ) ] );
+                       [ M.map( m => hundred( hkChroma( m ) ) ), M.map( m => pc( m.green ) ), M.map( m => pc( m.magenta ) ), M.map( m => hundred( hkCornerColor( m ) ) ), M.map( m => pc( hkColorPatches( m ) ) ) ] );
       }
    case "zold":
       return table( () => [ L( "zöldes rész", "greenish part" ) ], [ images.map( q => pc( hkMeasure( q ).green ) ) ] );
@@ -1326,7 +1350,7 @@ var hkSteps = [
       : ( hkUneven( M ) > HK.egyenetlen )
       ? { index: 0, miert: L( "a háttér nem egyenletes, és ez a görbe a sarkokat és a foltokat jobban felhozná, mint a ködöt. Ha valódi porfelhők vannak a képen, próbáld az enyhét", "the background is uneven, and this curve would bring up the corners and patches more than the nebula. If there are real dust clouds in the image, try the mild one" ) }
       : ( hkColorPatches( hkMeasure( results[1].win.mainView.image ) ) > HK.foltos )
-      ? { index: 0, miert: L( "kevés a jel, a háttér színe foltos (%1), és a kiemelés ezt is felerősítené. Ha a por fontosabb, válaszd az enyhét", "the signal is weak and the background color is patchy (%1), which this step would make stronger too. If the dust matters more, choose the mild one", ( 1000*hkColorPatches( M ) ).toFixed( 1 ) ) }
+      ? { index: 0, miert: L( "kevés a jel, és már az enyhe kiemelés is foltossá tenné a hátteret (%1%). Ha a por fontosabb, válaszd az enyhét", "the signal is weak, and even the mild variant would make the background patchy (%1%). If the dust matters more, choose the mild one", ( 100*hkColorPatches( hkMeasure( results[1].win.mainView.image ) ) ).toFixed( 1 ) ) }
       : hkMoreCast( M, hkMeasure( results[2].win.mainView.image ) )
       ? { index: 1, miert: L( "van por a képen, de az erős kiemelés a zöldes vagy lilás színfoltokat is nagyon felhozná. Az elszíneződést egy későbbi lépés veszi ki", "there is dust in the image, but the strong variant would also bring up greenish or purplish color patches a lot. A later step removes the color cast" ) }
       : { index: 2, miert: L( "szélessávú képnél így látszanak jól a porfelhők. Ha nincs por a képen, vagy zajos a háttér, válaszd a változatlant", "in broadband images this makes the dust clouds show well. If there is no dust in the image or the background is noisy, choose unchanged" ) }
@@ -1426,8 +1450,11 @@ var hkSteps = [
          }
       } ) ) ),
    suggest: ( M, state, variants, results ) => {
-      let A = hkMeasure( results[2].win.mainView.image ), c = hkCast( A );
-      if ( c.green + c.purple < HK.szinfolt && A.magenta < HK.szinfolt && hkChroma( A ) < 0.03 && hkColorPatches( A ) < HK.foltos )
+      let A = hkMeasure( results[2].win.mainView.image ), c = hkCast( A ), patches = hkColorPatches( A );
+      let pale = c.green + c.purple < HK.szinfolt && A.magenta < HK.szinfolt && hkChroma( A ) < 0.03;
+      if ( pale && patches >= HK.foltos )
+         return { index: 1, miert: L( "visszahozza a nyújtástól kifakult színeket. Az erősebb már foltossá tenné a hátteret (%1%)", "this brings back the colors washed out by the stretch. The stronger one would make the background patchy (%1%)", ( 100*patches ).toFixed( 1 ) ) };
+      if ( pale )
          return { index: 2, miert: L( "halványak a színek, és az erősebb telítés sem teszi foltossá a hátteret", "the colors are pale, and even the stronger saturation does not make the background patchy" ) };
       return { index: 1, miert: L( "a nyújtás kifakítja a színeket, ez visszahozza őket, és még természetes marad", "the stretch washes out the colors; this brings them back and still looks natural" ) };
    }
@@ -1473,18 +1500,29 @@ var hkSteps = [
 {
    nev: L( "Csillagok színe", "Star color" ),
    mit: L( "A nyújtás kifehéríti a csillagokat. Ez a választott mennyiségű csillagot élénkebb színnel teszi vissza; a köd nem változik.", "The stretch turns the stars white. This puts back the same amount of stars with stronger colors; the nebula does not change." ),
+   meres: variants => {
+      if ( !variants.some( v => v.csillagok ) )
+         return null;
+      let cell = k => v => v.csillagok ? ( 100*v.csillagok[k] ).toFixed( 1 ) + "%" : "-";
+      return () => hkTable( [ L( "csillagok színessége", "star color" ), L( "lilás csillagpontok", "purplish star pixels" ) ],
+                            variants.map( ( v, i ) => [ ( i + 1 ) + ". " + v.nev, cell( "szin" )( v ), cell( "lila" )( v ) ] ) );
+   },
    when: state => state.starsBack && state.starless != null && state.stars != null && state.starK > 0,
-   variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop } ].concat(
+   variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: function( win, state ) { this.csillagok = hkStarColors( win.mainView.image, state.starless.mainView.image ); } } ].concat(
       HK.csillagszin.map( ( y, i ) => ( {
          nev: i == 0 ? L( "Élénkebb", "More vivid" ) : L( "Erős színek", "Strong colors" ),
          leiras: i == 0 ? L( "Láthatóbb sárga, narancs és kék csillagok.", "Yellow, orange and blue stars show better." ) : L( "Határozott csillagszínek.", "Pronounced star colors." ),
-         run: ( win, state ) => {
+         run: function( win, state )
+         {
             hkCopyPixels( state.starless, win );
             hkAddStars( win, state, state.starK, y );
+            this.csillagok = hkStarColors( win.mainView.image, state.starless.mainView.image );
          }
       } ) ) ),
-   suggest: ( M, state ) => state.dualband
+   suggest: ( M, state, variants ) => state.dualband
       ? { index: 0, miert: L( "kétsávos szűrővel a csillagok színe nem valódi, kiemelni sem érdemes", "with a dual-band filter the star colors are not real, so there is no point in enhancing them" ) }
+      : ( variants[2].csillagok && variants[2].csillagok.lila < HK.lilacsillag )
+      ? { index: 2, miert: L( "a csillagok sárga és kék színe így látszik jól, és alig lesz köztük lilás (%1%). Nagyítsd ki: ha színes szegélyt látsz rajtuk, válaszd az élénkebbet", "this shows the yellow and blue of the stars well, and hardly any turn purplish (%1%). Zoom in: if you see colored fringes on them, choose the more vivid one", ( 100*variants[2].csillagok.lila ).toFixed( 1 ) ) }
       : { index: 1, miert: L( "visszajön a csillagok sárga és kék színe. Nagyítsd ki: ha színes szegélyt látsz rajtuk, válaszd a változatlant", "this brings back the yellow and blue of the stars. Zoom in: if you see colored fringes on them, choose unchanged" ) }
 }
 ];
@@ -2678,6 +2716,15 @@ function hkRecipeLines( state )
    return t;
 }
 
+// A lista SPCC-t kér? A számot átírva a 2. és a 3. változat az SPCC (ha a képnek van asztrometriai megoldása).
+function hkRecipeNeedsSPCC( recipe )
+{
+   let item = recipe.elemek.find( e => e.lepes == hkSteps[0].nev.hu && e.jegyzet === undefined );
+   if ( !item )
+      return false;
+   return item.szam == null || item.szam === item.eredeti ? /^SPCC/.test( item.nev ) : item.szam == 2 || item.szam == 3;
+}
+
 // Az induló ablak: új kidolgozás, vagy egy korábbi txt választásainak a betöltése.
 class HKStartDialog extends Dialog
 {
@@ -2685,13 +2732,16 @@ class HKStartDialog extends Dialog
    {
       super();
       this.recipe = null;
+      this.source = src;
       this.windowTitle = HK_TITLE + " " + HK_VERSION;
       this.head = new Label( this );
       this.head.useRichText = true;
       this.head.wordWrapping = true;
       this.head.setScaledMinWidth( 620 );
       this.info = new Label( this );
+      this.info.useRichText = true;
       this.info.wordWrapping = true;
+      this.info.setScaledMinWidth( 620 );
       this.untilLabel = new Label( this );
       this.until = new ComboBox( this );
       this.langButtons = [ "hu", "en" ].map( lang => {
@@ -2756,6 +2806,7 @@ class HKStartDialog extends Dialog
          hkError( L( "<p>A választások listáját nem sikerült betölteni:</p><p>%1</p>", "<p>The list of choices could not be loaded:</p><p>%1</p>", e ) );
       }
       this.refresh();
+      this.adjustToContents();
    }
 
    refresh()
@@ -2765,8 +2816,12 @@ class HKStartDialog extends Dialog
       this.langButtons[1].enabled = hkLang != "en";
       this.head.text = String( L( "<p><b>Új kidolgozás</b><br/>Végigmehetsz a lépéseken magad, vagy betöltheted egy korábbi kidolgozás választásainak a txt-fájlját, és a script azokat magától lefuttatja.</p>",
                                   "<p><b>New processing</b><br/>You can go through the steps yourself, or load the txt file with the choices of an earlier processing, and the script runs them by itself.</p>" ) );
-      this.info.text = String( r ? L( "Betöltve: %1 (%2 választás)", "Loaded: %1 (%2 choices)", r.fajl.replace( /^.*[\/\\]/, "" ), r.elemek.filter( e => e.jegyzet === undefined ).length )
-                                 : L( "Nincs betöltött lista.", "No list is loaded." ) );
+      let info = r ? L( "Betöltve: %1 (%2 választás)", "Loaded: %1 (%2 choices)", r.fajl.replace( /^.*[\/\\]/, "" ).replace( /&/g, "&amp;" ).replace( /</g, "&lt;" ), r.elemek.filter( e => e.jegyzet === undefined ).length )
+                   : L( "Nincs betöltött lista.", "No list is loaded." );
+      let warning = r && !this.source.hasAstrometricSolution && hkRecipeNeedsSPCC( r )
+                    ? L( "<p><b>Figyelem:</b> a lista SPCC színkalibrációt kér, de ennek a képnek nincs asztrometriai megoldása. Így a script az 1. lépésnél megáll, és te döntesz. Ha ugyanazt az eredményt szeretnéd, lépj ki, futtasd le a képen az ImageSolver scriptet, mentsd el a képet, és indítsd újra.</p>",
+                         "<p><b>Warning:</b> the list asks for SPCC color calibration, but this image has no astrometric solution. The script will stop at step 1 and you decide there. For the same result, cancel, run the ImageSolver script on the image, save the image and start again.</p>" ) : "";
+      this.info.text = "<p>" + info + "</p>" + warning;
       this.untilLabel.text = String( L( "Meddig menjen magától?", "How far should it run by itself?" ) );
       hkSteps.forEach( ( s, i ) => {
          let text = String( i == 0 ? L( "A végéig", "To the end" ) : L( "Álljon meg itt: %1. %2", "Stop at: %1. %2", i + 1, s.nev ) );
@@ -2839,7 +2894,8 @@ function hkReplay( i, state )
       console.noteln( "<end><cbr><br>* " + L( "%1/%2. lépés: %3 - a betöltött választás...", "Step %1 of %2: %3 - loaded choice...", i + 1, hkSteps.length, step.nev ) );
       console.flush();
       CoreApplication.processEvents();
-      let variants = step.variants( state ), k = hkRecipeVariant( item, variants );
+      let variants = step.variants( state );
+      let k = i == 0 && !hkOriginal.hasAstrometricSolution && hkRecipeNeedsSPCC( hkRecipe ) ? -1 : hkRecipeVariant( item, variants );
       if ( k < 0 )
          throw new Error( L( "nincs ilyen változat: %1", "there is no such variant: %1", item.nev || item.szam ) );
       console.writeln( "<end><cbr>  " + variants[k].nev );
