@@ -18,7 +18,7 @@ PixInsight scriptek, amelyek lépésről lépésre végigvezetnek egy kép kidol
 
 Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket javasolja, és leírja, miért. Te választasz, a script megy tovább.
 
-> **Tesztváltozat.** Valódi képen a mono scriptet eddig két H-alfa felvételen (Sh2-114 és NGC 7822; 254/1200 Newton, ASI1600MM), az OSC scriptet öt ködfelvételen, köztük az IC 1795-ön, az M42-n, az NGC 6960-on és az NGC 7023-on, a többcsatornás scriptet hét célponton (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 és NGC 7822) próbáltuk. Az LRGB script valódi képen eddig egy galaxison, az M101-en futott. A megállás és folytatás az LRGB scriptben valódi képen még nincs kipróbálva. Az eredeti képhez a scriptek nem nyúlnak.
+> **Tesztváltozat.** Valódi képen a mono scriptet eddig két H-alfa felvételen (Sh2-114 és NGC 7822; 254/1200 Newton, ASI1600MM), az OSC scriptet hat felvételen, köztük az IC 1795-ön, az M42-n, az M45-ön, az NGC 6960-on és az NGC 7023-on, a többcsatornás scriptet hét célponton (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 és NGC 7822) próbáltuk. Az LRGB script valódi képen eddig egy galaxison, az M101-en futott. A megállás és folytatás az LRGB scriptben valódi képen még nincs kipróbálva. Az eredeti képhez a scriptek nem nyúlnak.
 
 ### Ami kell hozzá
 
@@ -91,15 +91,20 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 | 13 | Végső kontraszt | CurvesTransformation |
 | 14 | Elszíneződés | SCNR, Invert |
 | 15 | Telítettség | CurvesTransformation |
-| 16 | Utolsó zajszűrés | NoiseXTerminator |
-| 17 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
-| 18 | Csillagok színe | SCNR, CurvesTransformation, PixelMath |
+| 16 | Háttér színe maszkkal | Convolution, CurvesTransformation, PixelMath |
+| 17 | Utolsó zajszűrés | NoiseXTerminator |
+| 18 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
+| 19 | Csillagok színe | SCNR, CurvesTransformation, PixelMath |
 
 **Színkalibráció:** az SPCC szélessávú és kétsávos (H-alfa + OIII) módban is lefut, és a script megméri, melyik illik jobban a csillagokhoz. Fényszennyezés-szűrővel (CLS, IDAS) készült képhez a szélessávú való, még ha a kétsávos szórása kisebb is; ha a szélessávú illesztés is jó, a script azt ajánlja. Ha a kép asztrometriai megoldása hibás, az SPCC eredményét elveti, és az ImageSolver újrafuttatását kéri. A szélessávú mód Sony színes szenzorral számol; más szenzorhoz a fájl elején a `spccSzurok` sort kell átírni.
 
 **Háttér:** három változat közül választhatsz: egyenletes lejtés, ívelt átmenet (ha a sarkok világosabbak a kép közepénél) és teljes. A script a sarkok és a szélek mért fényessége alapján ajánl. Egyenetlen háttérnél a nyújtásban és a porfelhők kiemelésében is óvatosabbat javasol.
 
 **Színek:** az „Elszíneződés” lépés a nyújtás után előjött zöldes és lilás foltokat veszi ki, a telítés előtt. Vörös vagy kékeszöld ködnél a script a változatlant ajánlja, mert a köd színe is elveszne. A script azt is méri, mennyire foltos a háttér színe a fényességéhez képest, és ha a porfelhők kiemelése vagy az erősebb telítés foltossá tenné, óvatosabb változatot ajánl. A „Csillagok színe” a nyújtástól kifehéredett csillagoknak ad élénkebb színt, és közben kiveszi belőlük a lila színhibát; a köd nem változik.
+
+**Semleges háttér:** a nyújtás a kép sötét részeihez igazítja a három csatornát, nem a teljes kép közepes fényességéhez. Így akkor sem lesz színes a háttér, ha egy kék vagy vörös köd a kép nagy részét kitölti. Ha pontosabban szeretnéd, a zajszűrés előtt megállhatsz, és egy ködmentes preview-val magad is lefuttathatod a BackgroundNeutralizationt.
+
+**Háttér színe maszkkal:** a script a kép fényességéből maszkot készít, amely a célpontot védi, és csak a háttér színességét csökkenti. A leválasztott csillagokat nem érinti. Ha a célpont kitölti a képet, halvány derengés van körülötte, vagy korábban kiemelted a port, a script a változatlant ajánlja, mert a por színe is elveszhetne. Ha biztosan nincs por a háttérben, ilyenkor is érdemes megnézni a közepeset.
 
 ### Az LRGB script lépései
 
@@ -239,7 +244,7 @@ PixInsight scripts that guide you step by step through processing an image:
 
 At each step it shows 2–5 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
 
-> **Test version.** On real data, the mono script has so far been tried on two H-alpha images (Sh2-114 and NGC 7822; 10" f/4.7 Newtonian, ASI1600MM), the OSC script on five nebula images, including IC 1795, M42, NGC 6960 and NGC 7023, and the multichannel script on seven targets (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 and NGC 7822). The LRGB script has so far been run on one real target, the galaxy M101. Pausing and continuing has not been tried on real data in the LRGB script yet. The scripts never modify your original image.
+> **Test version.** On real data, the mono script has so far been tried on two H-alpha images (Sh2-114 and NGC 7822; 10" f/4.7 Newtonian, ASI1600MM), the OSC script on six images, including IC 1795, M42, M45, NGC 6960 and NGC 7023, and the multichannel script on seven targets (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 and NGC 7822). The LRGB script has so far been run on one real target, the galaxy M101. Pausing and continuing has not been tried on real data in the LRGB script yet. The scripts never modify your original image.
 
 ### Requirements
 
@@ -314,15 +319,20 @@ Save the finished image at the end, because the script does not save it.
 | 13 | Final contrast | CurvesTransformation |
 | 14 | Color cast | SCNR, Invert |
 | 15 | Saturation | CurvesTransformation |
-| 16 | Final noise reduction | NoiseXTerminator |
-| 17 | Star recombination | HistogramTransformation, SCNR, PixelMath |
-| 18 | Star color | SCNR, CurvesTransformation, PixelMath |
+| 16 | Background color with a mask | Convolution, CurvesTransformation, PixelMath |
+| 17 | Final noise reduction | NoiseXTerminator |
+| 18 | Star recombination | HistogramTransformation, SCNR, PixelMath |
+| 19 | Star color | SCNR, CurvesTransformation, PixelMath |
 
 **Color calibration:** SPCC runs in both broadband and dual-band (H-alpha + OIII) mode, and the script measures which one fits the stars better. Images taken with a light pollution filter (CLS, IDAS) need the broadband mode even if the dual-band scatter is lower; if the broadband fit is good as well, the script recommends that one. If the astrometric solution of the image is wrong, it rejects the SPCC result and asks you to run ImageSolver again. Broadband mode assumes a Sony color sensor; for other sensors, edit the `spccSzurok` line at the top of the file.
 
 **Gradient removal:** there are three variants: even slope, curved gradient (when the corners are brighter than the middle of the image) and full. The recommendation is based on the measured brightness of the corners and edges. If the background is uneven, the script also recommends a more careful choice for the stretch and for the dust step.
 
 **Colors:** the “Color cast” step removes greenish and purplish patches that show up after the stretch, before saturation. For red or teal nebulae the script recommends leaving the image unchanged, because the color of the nebula would be lost too. The script also measures how patchy the background color is relative to its brightness, and recommends a gentler variant if bringing out the dust or the stronger saturation would make it patchy. “Star color” gives stars whitened by the stretch stronger colors and removes their purple cast, while the nebula stays the same.
+
+**Neutral background:** the stretch aligns the three channels to the dark parts of the image, not to the median of the whole image. The background stays neutral even if a blue or red nebula fills much of the frame. For more control, you can pause before the noise reduction and run BackgroundNeutralization yourself with a preview on an area without nebulosity.
+
+**Background color with a mask:** the script makes a mask from the brightness of the image. It protects the target, and only the background loses color. Separated stars are not affected. If the target fills the frame, if there is a faint glow around it, or if you brought out the dust earlier, the script recommends leaving the image unchanged, because the color of the dust could be lost too. If you are sure there is no dust in the background, the medium variant is still worth a look.
 
 ### Steps of the LRGB script
 
