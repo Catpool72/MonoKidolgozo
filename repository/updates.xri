@@ -21,16 +21,16 @@
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
-      <package fileName="202612302117-GuidedMultichannelProcessing.zip" sha1="073d3f8c06ed2406069e4af617805ddf24c42baa" type="script" releaseDate="202612302117">
-         <title>Guided Multichannel Processing 1.19</title>
+      <package fileName="202612310649-GuidedMultichannelProcessing.zip" sha1="a15100a98ee544806c471ef08eb15b8a4de7e6a3" type="script" releaseDate="202612310649">
+         <title>Guided Multichannel Processing 1.20</title>
          <description>
             <p>Guided step-by-step processing of linear narrowband masters (H-alpha, SII, OIII), with optional RGB stars. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
-      <package fileName="202612302117-GuidedStarRecombination.zip" sha1="1829d9f83d857ce1470b5e0d7402803c233833a3" type="script" releaseDate="202612302117">
-         <title>Guided Star Recombination 1.8</title>
+      <package fileName="202612310649-GuidedStarRecombination.zip" sha1="936694b1121c71e3838dcca5d0fe26f4e73a20c3" type="script" releaseDate="202612310649">
+         <title>Guided Star Recombination 1.9</title>
          <description>
             <p>Puts linear RGB stars back onto a finished starless image, with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>

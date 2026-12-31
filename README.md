@@ -137,7 +137,7 @@ A részletet egy éles mono kép adja (többnyire a H-alfa), a színt a kissé e
 
 **Választások listája:** a végén a script a H-alfa kép mappájába egy szövegfájlt ment, benne minden lépéssel, a választásoddal és a javaslattól való eltérésekkel.
 
-**Asztrometria:** a többcsatornás script és a Guided Star Recombination kész képei nem kapják meg az eredeti kép asztrometriai megoldását, mert a másolása nagyon lassú lehet. Ha kell, futtasd le a kész képen az ImageSolvert.
+**Asztrometria:** a többcsatornás script és a Guided Star Recombination kész képei nem kapják meg az eredeti kép asztrometriai megoldását és FITS-kulcsszavait, mert a visszaírásuk nagyon lassú lehet, vagy lefagyaszthatja a PixInsightot. Ha kell az asztrometria, futtasd le a kész képen az ImageSolvert; az objektum nevét és a fókusztávolságot ilyenkor neked kell megadnod.
 
 **Háttér:** ha a köd az egész képet kitölti, a script nem tudja biztosan megkülönböztetni a háttértől. Ezeknél a lépéseknél a saját szemednek higgy.
 
@@ -301,7 +301,7 @@ A sharp mono image (usually H-alpha) provides the detail, slightly blurred chann
 
 **List of choices:** at the end the script saves a text file in the folder of the H-alpha image, with every step, your choice and where it differed from the recommendation.
 
-**Astrometry:** the finished images of the multichannel script and Guided Star Recombination do not carry over the astrometric solution of the original, because copying it can be very slow. If you need one, run ImageSolver on the finished image.
+**Astrometry:** the finished images of the multichannel script and Guided Star Recombination do not carry over the astrometric solution or the FITS keywords of the original, because writing them back can be very slow or freeze PixInsight. If you need a solution, run ImageSolver on the finished image; you will have to enter the object name and the focal length yourself.
 
 **Background:** when the nebula fills the whole frame, the script cannot reliably tell it from the background. Trust your own eyes in these steps.
 
