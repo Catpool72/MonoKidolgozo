@@ -93,13 +93,13 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 | 15 | Telítettség | CurvesTransformation |
 | 16 | Utolsó zajszűrés | NoiseXTerminator |
 | 17 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
-| 18 | Csillagok színe | CurvesTransformation, PixelMath |
+| 18 | Csillagok színe | SCNR, CurvesTransformation, PixelMath |
 
 **Színkalibráció:** az SPCC szélessávú és kétsávos (H-alfa + OIII) módban is lefut, és a script megméri, melyik illik jobban a csillagokhoz. Fényszennyezés-szűrővel (CLS, IDAS) készült képhez a szélessávú való, még ha a kétsávos szórása kisebb is; ha a szélessávú illesztés is jó, a script azt ajánlja. Ha a kép asztrometriai megoldása hibás, az SPCC eredményét elveti, és az ImageSolver újrafuttatását kéri. A szélessávú mód Sony színes szenzorral számol; más szenzorhoz a fájl elején a `spccSzurok` sort kell átírni.
 
 **Háttér:** három változat közül választhatsz: egyenletes lejtés, ívelt átmenet (ha a sarkok világosabbak a kép közepénél) és teljes. A script a sarkok és a szélek mért fényessége alapján ajánl. Egyenetlen háttérnél a nyújtásban és a porfelhők kiemelésében is óvatosabbat javasol.
 
-**Színek:** az „Elszíneződés” lépés a nyújtás után előjött zöldes és lilás foltokat veszi ki, a telítés előtt. Vörös vagy kékeszöld ködnél a script a változatlant ajánlja, mert a köd színe is elveszne. A script azt is méri, mennyire foltos a háttér színe a fényességéhez képest, és ha a porfelhők kiemelése vagy az erősebb telítés foltossá tenné, óvatosabb változatot ajánl. A „Csillagok színe” a nyújtástól kifehéredett csillagoknak ad élénkebb színt, a köd közben nem változik; az erős színeket akkor ajánlja, ha kevés csillag lesz tőle lilás.
+**Színek:** az „Elszíneződés” lépés a nyújtás után előjött zöldes és lilás foltokat veszi ki, a telítés előtt. Vörös vagy kékeszöld ködnél a script a változatlant ajánlja, mert a köd színe is elveszne. A script azt is méri, mennyire foltos a háttér színe a fényességéhez képest, és ha a porfelhők kiemelése vagy az erősebb telítés foltossá tenné, óvatosabb változatot ajánl. A „Csillagok színe” a nyújtástól kifehéredett csillagoknak ad élénkebb színt, és közben kiveszi belőlük a lila színhibát; a köd nem változik.
 
 ### Az LRGB script lépései
 
@@ -311,13 +311,13 @@ Save the finished image at the end, because the script does not save it.
 | 15 | Saturation | CurvesTransformation |
 | 16 | Final noise reduction | NoiseXTerminator |
 | 17 | Star recombination | HistogramTransformation, SCNR, PixelMath |
-| 18 | Star color | CurvesTransformation, PixelMath |
+| 18 | Star color | SCNR, CurvesTransformation, PixelMath |
 
 **Color calibration:** SPCC runs in both broadband and dual-band (H-alpha + OIII) mode, and the script measures which one fits the stars better. Images taken with a light pollution filter (CLS, IDAS) need the broadband mode even if the dual-band scatter is lower; if the broadband fit is good as well, the script recommends that one. If the astrometric solution of the image is wrong, it rejects the SPCC result and asks you to run ImageSolver again. Broadband mode assumes a Sony color sensor; for other sensors, edit the `spccSzurok` line at the top of the file.
 
 **Gradient removal:** there are three variants: even slope, curved gradient (when the corners are brighter than the middle of the image) and full. The recommendation is based on the measured brightness of the corners and edges. If the background is uneven, the script also recommends a more careful choice for the stretch and for the dust step.
 
-**Colors:** the “Color cast” step removes greenish and purplish patches that show up after the stretch, before saturation. For red or teal nebulae the script recommends leaving the image unchanged, because the color of the nebula would be lost too. The script also measures how patchy the background color is relative to its brightness, and recommends a gentler variant if bringing out the dust or the stronger saturation would make it patchy. “Star color” gives stars whitened by the stretch stronger colors, while the nebula stays the same; the strong colors are recommended if few stars turn purplish.
+**Colors:** the “Color cast” step removes greenish and purplish patches that show up after the stretch, before saturation. For red or teal nebulae the script recommends leaving the image unchanged, because the color of the nebula would be lost too. The script also measures how patchy the background color is relative to its brightness, and recommends a gentler variant if bringing out the dust or the stronger saturation would make it patchy. “Star color” gives stars whitened by the stretch stronger colors and removes their purple cast, while the nebula stays the same.
 
 ### Steps of the LRGB script
 

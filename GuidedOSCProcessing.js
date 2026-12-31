@@ -22,7 +22,7 @@
 #feature-info  Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided OSC Processing";
-var HK_VERSION = "1.23";
+var HK_VERSION = "1.24";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -129,6 +129,7 @@ var HK = {
    fenyesmag: 0.65,                  // ennél fényesebb nagy folt a nyújtás után már kifakul
    elszin:   [ 0.80, 0.70 ],         // elszíneződés kivétele: SCNR mértéke a zöldre és a lilára
    lilacsillag: 0.05,                // a csillagpontok ekkora lilás része alatt az erős csillagszín is jó
+   csillaglila: 1.00,                // csillagszínek: a lila kivételének mértéke (SCNR az invertált csillagképen)
    csillagszin: [ 0.62, 0.74 ],      // csillagok telítettsége: a görbe közepe (0,50) ide emelkedik
    dualband: 7,                      // kétsávos szűrő sávszélessége nanométerben
    csillag:  [ 25, 10, 5, 2.5 ]      // nagyobb szám = visszafogottabb csillagok
@@ -1412,11 +1413,7 @@ var hkSteps = [
       return () => hkTable( [ L( "zöldes", "green" ), L( "lilás", "purple" ) ], variants.map( ( v, i ) => [ ( i + 1 ) + ". " + v.nev, pc( c[i].green ), pc( c[i].purple ) ] ) );
    },
    variants: () => {
-      let green = win => hkSCNR( win, HK.elszin[0] ), purple = win => {
-         hkExecute( new Invert, win );
-         hkSCNR( win, HK.elszin[1] );
-         hkExecute( new Invert, win );
-      };
+      let green = win => hkSCNR( win, HK.elszin[0] ), purple = win => hkRemovePurple( win, HK.elszin[1] );
       return [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop },
                { nev: L( "Zöld kivétele", "Remove green" ), leiras: L( "SCNR, mérték: %1", "SCNR, amount: %1", HK.elszin[0].toFixed( 2 ) ), run: green },
                { nev: L( "Lila kivétele", "Remove purple" ), leiras: L( "SCNR az invertált képen, mérték: %1", "SCNR on the inverted image, amount: %1", HK.elszin[1].toFixed( 2 ) ), run: purple },
@@ -1499,7 +1496,7 @@ var hkSteps = [
 },
 {
    nev: L( "Csillagok színe", "Star color" ),
-   mit: L( "A nyújtás kifehéríti a csillagokat. Ez a választott mennyiségű csillagot élénkebb színnel teszi vissza; a köd nem változik.", "The stretch turns the stars white. This puts back the same amount of stars with stronger colors; the nebula does not change." ),
+   mit: L( "A nyújtás kifehéríti a csillagokat. Ez a választott mennyiségű csillagot élénkebb színnel, a lila színhiba nélkül teszi vissza; a köd nem változik.", "The stretch turns the stars white. This puts back the same amount of stars with stronger colors and without the purple cast; the nebula does not change." ),
    meres: variants => {
       if ( !variants.some( v => v.csillagok ) )
          return null;
@@ -1529,6 +1526,7 @@ var hkSteps = [
 
 // A csillagkép külön nyújtást kap, és az SCNR kiveszi belőle a zöldes udvart.
 // saturation: a csillagok telítettségi görbéjének közepe; ha hiányzik, a színük nem változik.
+// Az erősítés előtt a lila is kikerül, mert az nem valódi csillagszín, és a telítés csak feltűnőbbé tenné.
 function hkAddStars( win, state, k, saturation )
 {
    let s = hkClone( state.stars, "HK_csillag_nyujtott" );
@@ -1538,6 +1536,7 @@ function hkAddStars( win, state, k, saturation )
       hkSCNR( s, 1.00 );
       if ( saturation )
       {
+         hkRemovePurple( s, HK.csillaglila );
          let P = new CurvesTransformation;
          P.S = [ [ 0, 0 ], [ 0.50, saturation ], [ 1, 1 ] ];
          hkExecute( P, s );
@@ -1602,6 +1601,14 @@ function hkSCNR( win, amount )
       P.colorToRemove = SCNR.Green;
    P.preserveLightness = true;
    hkExecute( P, win );
+}
+
+// A lila a zöld kiegészítő színe: az invertált képen az SCNR a lilát veszi ki.
+function hkRemovePurple( win, amount )
+{
+   hkExecute( new Invert, win );
+   hkSCNR( win, amount );
+   hkExecute( new Invert, win );
 }
 
 // Görbe a PixInsight saját adatbázisából, név szerint. Nem talált név: null.
@@ -3178,9 +3185,11 @@ function hkRunStep( i, state, canBack, area )
       console.noteln( "<end><cbr>* " + L( "Idő: %1 s (folyamatok: %2 s, mérések: %3 s, képmásolás: %5 s, egyéb: %4 s)", "Time: %1 s (processes: %2 s, measurements: %3 s, copying images: %5 s, other: %4 s)",
                                           sec( all ), sec( run ), sec( meas ), sec( Math.max( 0, all - run - meas - copy ) ), sec( copy ) ) );
 
-      let next = null;
+      let next = null, after = results[suggestion.index];
+      if ( step.needsStars )
+         after = Object.assign( {}, after, { starless: state.win, starsBack: true } );
       for ( let j = i + 1; j < hkSteps.length && next == null; ++j )
-         if ( hkApplicable( hkSteps[j], results[suggestion.index] ) )
+         if ( hkApplicable( hkSteps[j], after ) )
             next = hkSteps[j].nev;
 
       let dialog;
