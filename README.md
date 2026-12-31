@@ -18,7 +18,7 @@ PixInsight scriptek, amelyek lépésről lépésre végigvezetnek egy kép kidol
 
 Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket javasolja, és leírja, miért. Te választasz, a script megy tovább.
 
-> **Tesztváltozat.** Valódi képen a mono scriptet eddig két H-alfa felvételen (Sh2-114 és NGC 7822; 254/1200 Newton, ASI1600MM), az OSC scriptet három ködfelvételen, köztük az IC 1795-ön és az M42-n, a többcsatornás scriptet hét célponton (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 és NGC 7822) próbáltuk. Az LRGB script valódi képen még nem futott, csak szimulált képeken; a megállás és folytatás eddig a mono scriptben van valódi képen kipróbálva. Az eredeti képhez a scriptek nem nyúlnak.
+> **Tesztváltozat.** Valódi képen a mono scriptet eddig két H-alfa felvételen (Sh2-114 és NGC 7822; 254/1200 Newton, ASI1600MM), az OSC scriptet négy ködfelvételen, köztük az IC 1795-ön, az M42-n és az NGC 6960-on, a többcsatornás scriptet hét célponton (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 és NGC 7822) próbáltuk. Az LRGB script valódi képen még nem futott, csak szimulált képeken; a megállás és folytatás eddig a mono és az OSC scriptben van valódi képen kipróbálva. Az eredeti képhez a scriptek nem nyúlnak.
 
 ### Ami kell hozzá
 
@@ -93,7 +93,9 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 | 15 | Utolsó zajszűrés | NoiseXTerminator |
 | 16 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
 
-**Színkalibráció:** az SPCC szélessávú és kétsávos (H-alfa + OIII) módban is lefut, és a script azt javasolja, amelyik jobban illik a csillagokhoz. Ha a kép asztrometriai megoldása hibás, az SPCC eredményét elveti, és az ImageSolver újrafuttatását kéri. A szélessávú mód Sony színes szenzorral számol; más szenzorhoz a fájl elején a `spccSzurok` sort kell átírni.
+**Színkalibráció:** az SPCC szélessávú és kétsávos (H-alfa + OIII) módban is lefut, és a script megméri, melyik illik jobban a csillagokhoz. Fényszennyezés-szűrővel (CLS, IDAS) készült képhez a szélessávú való, még ha a kétsávos szórása kisebb is; ha a szélessávú illesztés is jó, a script azt ajánlja. Ha a kép asztrometriai megoldása hibás, az SPCC eredményét elveti, és az ImageSolver újrafuttatását kéri. A szélessávú mód Sony színes szenzorral számol; más szenzorhoz a fájl elején a `spccSzurok` sort kell átírni.
+
+**Háttér:** három változat közül választhatsz: egyenletes lejtés, ívelt átmenet (ha a sarkok világosabbak a kép közepénél) és teljes. A script a sarkok mért fényessége alapján ajánl. Egyenetlen háttérnél a nyújtásban és a porfelhők kiemelésében is óvatosabbat javasol.
 
 ### Az LRGB script lépései
 
@@ -191,7 +193,7 @@ Az élesítés és a zajszűrés változatai egy kivágaton készülnek, a kivá
 
 **Választások listája:** a végén a script az eredeti kép mappájába egy szövegfájlt ment, benne minden lépéssel, a választásoddal, a mérésekkel és a javaslattól való eltérésekkel.
 
-**Megállás, később folytatom** (a Guided Star Recombination kivételével): bármelyik lépésnél megállhatsz, például hogy kézzel retusálj, vagy másnap folytasd. A script az aktuális lépés előtti állapotot menti az eredeti kép mappájába, és nyitva hagyja a munkaképeket. Ezeken azt csinálsz, amit szeretnél, csak ne vágd, ne forgasd és ne méretezd át őket. A következő indításkor a script megkérdezi, folytassa-e, és a módosított képekkel megy tovább. A listában jelzi, hol módosítottál kézzel. A „Csillagok színe” lépésnél nem lehet megállni; ott lépj vissza egyet.
+**Megállás, később folytatom** (a Guided Star Recombination kivételével): bármelyik lépésnél megállhatsz, például hogy kézzel retusálj, vagy másnap folytasd. A script az aktuális lépés előtti állapotot menti az eredeti kép mappájába, és nyitva hagyja a munkaképeket. Ezeken azt csinálsz, amit szeretnél, csak ne vágd, ne forgasd és ne méretezd át őket. A következő indításkor a script megkérdezi, folytassa-e, és a módosított képekkel megy tovább. A listában jelzi, hol módosítottál kézzel. A „Csillagok színe” lépésnél nem lehet megállni; ott lépj vissza egyet. Az OSC script ilyenkor egy rövid megjegyzést is kér arról, mit csináltál, és azt is beírja a listába.
 
 A **Súgó** gomb erre az oldalra vezet. Az értékeket a fájlok elején, a BEÁLLÍTÁSOK résznél írhatod át.
 
@@ -226,7 +228,7 @@ PixInsight scripts that guide you step by step through processing an image:
 
 At each step it shows 2–5 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
 
-> **Test version.** On real data, the mono script has so far been tried on two H-alpha images (Sh2-114 and NGC 7822; 10" f/4.7 Newtonian, ASI1600MM), the OSC script on three nebula images, including IC 1795 and M42, and the multichannel script on seven targets (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 and NGC 7822). The LRGB script has not been run on real data yet, only on simulated images; pausing and continuing has so far been tried on real data in the mono script only. The scripts never modify your original image.
+> **Test version.** On real data, the mono script has so far been tried on two H-alpha images (Sh2-114 and NGC 7822; 10" f/4.7 Newtonian, ASI1600MM), the OSC script on four nebula images, including IC 1795, M42 and NGC 6960, and the multichannel script on seven targets (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 and NGC 7822). The LRGB script has not been run on real data yet, only on simulated images; pausing and continuing has so far been tried on real data in the mono and OSC scripts only. The scripts never modify your original image.
 
 ### Requirements
 
@@ -303,7 +305,9 @@ Save the finished image at the end, because the script does not save it.
 | 15 | Final noise reduction | NoiseXTerminator |
 | 16 | Star recombination | HistogramTransformation, SCNR, PixelMath |
 
-**Color calibration:** SPCC runs in both broadband and dual-band (H-alpha + OIII) mode, and the script recommends the one that fits the stars better. If the astrometric solution of the image is wrong, it rejects the SPCC result and asks you to run ImageSolver again. Broadband mode assumes a Sony color sensor; for other sensors, edit the `spccSzurok` line at the top of the file.
+**Color calibration:** SPCC runs in both broadband and dual-band (H-alpha + OIII) mode, and the script measures which one fits the stars better. Images taken with a light pollution filter (CLS, IDAS) need the broadband mode even if the dual-band scatter is lower; if the broadband fit is good as well, the script recommends that one. If the astrometric solution of the image is wrong, it rejects the SPCC result and asks you to run ImageSolver again. Broadband mode assumes a Sony color sensor; for other sensors, edit the `spccSzurok` line at the top of the file.
+
+**Gradient removal:** there are three variants: even slope, curved gradient (when the corners are brighter than the middle of the image) and full. The recommendation is based on the measured brightness of the corners. If the background is uneven, the script also recommends a more careful choice for the stretch and for the dust step.
 
 ### Steps of the LRGB script
 
@@ -399,7 +403,7 @@ You can go back at any time and skip any step except the stretch (in the multich
 
 **List of choices:** at the end the script saves a text file in the folder of the original image, with every step, your choice, the measurements and where you differed from the recommendation.
 
-**Pause, continue later** (except in Guided Star Recombination): you can pause at any step, for example to retouch by hand or to continue the next day. The script saves the state before the current step in the folder of the original image and leaves the working images open. Do whatever you like with them, but do not crop, rotate or resize them. The next time you start the script, it asks whether to continue and goes on with the modified images. The list of choices notes where you made changes by hand. You cannot pause at the “Star color” step; go back one step there.
+**Pause, continue later** (except in Guided Star Recombination): you can pause at any step, for example to retouch by hand or to continue the next day. The script saves the state before the current step in the folder of the original image and leaves the working images open. Do whatever you like with them, but do not crop, rotate or resize them. The next time you start the script, it asks whether to continue and goes on with the modified images. The list of choices notes where you made changes by hand. You cannot pause at the “Star color” step; go back one step there. The OSC script also asks for a short note about what you did and adds it to the list.
 
 The **Help** button leads to this page.
 
