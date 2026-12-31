@@ -105,9 +105,9 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 
 *IC 1396A (Elefántormány-köd), H-alfa + SII + OIII, SHO paletta*
 
-![NGC 7822 SHO palettával, RGB csillagokkal](images/ngc7822-sho.jpg)
+![NGC 7822 SHO palettával](images/ngc7822-sho.jpg)
 
-*NGC 7822, H-alfa + SII + OIII, SHO paletta, RGB csillagok*
+*NGC 7822, H-alfa + SII + OIII, SHO paletta*
 
 A részletet egy éles mono kép adja (többnyire a H-alfa), a színt a kissé elmosott csatornák, a csillagok pedig a végén, külön kerülnek vissza.
 
@@ -273,9 +273,9 @@ Save the finished image at the end, because the script does not save it.
 
 *IC 1396A (Elephant's Trunk Nebula), H-alpha + SII + OIII, SHO palette*
 
-![NGC 7822 in the SHO palette with RGB stars](images/ngc7822-sho.jpg)
+![NGC 7822 in the SHO palette](images/ngc7822-sho.jpg)
 
-*NGC 7822, H-alpha + SII + OIII, SHO palette, RGB stars*
+*NGC 7822, H-alpha + SII + OIII, SHO palette*
 
 A sharp mono image (usually H-alpha) provides the detail, slightly blurred channels provide the color, and the stars are added back separately at the end.
 
