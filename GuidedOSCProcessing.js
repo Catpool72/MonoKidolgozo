@@ -22,7 +22,7 @@
 #feature-info  Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided OSC Processing";
-var HK_VERSION = "1.11";
+var HK_VERSION = "1.17";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -113,6 +113,9 @@ var HK = {
    por:      [ 0.50, 1.00 ],         // porfelhők kiemelése: 1 = teljes, 0,5 = fele annyi
    lhe:      [ 0.25, 0.50 ],         // LocalHistogramEqualization mértéke
    vegsoZaj: [ 0.10, 0.35, 0.70 ],   // zajszűrés a nyújtott képen
+   sarok:    0.03,                   // ekkora különbség a sarkok közt már háttérátmenet
+   sotetresz: 0.02,                  // ennyi majdnem fekete rész alatt van hely az erősebb kontrasztnak
+   zajhatar: 0.003,                  // utolsó zajszűrés: efölött a közepes a javaslat
    zold:     [ 0.50, 1.00 ],         // SCNR mértéke
    szin:     [ 0.58, 0.68 ],         // telítettség: a görbe közepe (0,50) ide emelkedik
    // SPCC: szűrők neve a PixInsight szűrő-adatbázisában (R, G, B)
@@ -132,7 +135,7 @@ var hkWindows = [];   // a script saját, rejtett ablakai
 function hkExecute( P, win )
 {
    win.mainView.beginProcess( UndoFlag.NoSwapFile );
-   let ok;
+   let ok, start = Date.now();
    try
    {
       ok = P.executeOn( win.mainView, false );
@@ -140,6 +143,7 @@ function hkExecute( P, win )
    finally
    {
       win.mainView.endProcess();
+      hkTime.run += Date.now() - start;
    }
    if ( ok === false )
       throw new Error( L( "Egy PixInsight-folyamat nem futott le. A részletek a konzolon olvashatók.", "A PixInsight process did not complete. See the console for details." ) );
@@ -222,24 +226,17 @@ function hkBlurX( b )
    return P;
 }
 
+// Az asztrometriai megoldás másolása nagyon lassú lehet, ezért a munkapéldányok nem kapják meg.
+// A FITS-kulcsszavakat sem: a visszaírásuk a végén lefagyaszthatja a PixInsightot.
 function hkClone( src, id )
 {
-   let img = src.mainView.image;
+   let start = Date.now(), img = src.mainView.image;
    let win = new ImageWindow( img.width, img.height, 3, 32, true, true, id );
    hkWindows.push( win );
    win.mainView.beginProcess( UndoFlag.NoSwapFile );
    win.mainView.image.assign( img );
-   win.keywords = src.keywords;
    win.mainView.endProcess();
-   try
-   {
-      if ( src.hasAstrometricSolution )
-         win.copyAstrometricSolution( src );
-   }
-   catch ( e )
-   {
-      console.warningln( "** " + L( "Az asztrometriai megoldást nem sikerült átvinni: %1", "Could not copy the astrometric solution: %1", e ) );
-   }
+   hkTime.copy += Date.now() - start;
    return win;
 }
 
@@ -296,28 +293,87 @@ function hkSort( a )
 }
 
 // Mérés a három csatorna átlagán, a csatornák háttérszintje külön is megvan.
+// Mire megy el az idő (ezredmásodperc)?
+var hkTime = { run: 0, measure: 0, copy: 0 };
+
+// A képpontonkénti image.sample hívás lassú, ezért soronként olvas, és az utolsó sorokat megjegyzi.
+// Ha ez az adott képnél nem megy, marad az eredeti kép.
+function hkReader( image )
+{
+   if ( image.hkRows || image.getSamples === undefined )
+      return image;
+   let W = image.width, C = image.numberOfChannels, rows = [], order = [];
+   let read = ( y, k ) => {
+      let row = new Float32Array( W );
+      image.getSamples( row, new Rect( 0, y, W, y + 1 ), k );
+      return row;
+   };
+   try
+   {
+      let y = image.height >> 1, row = read( y, 0 );
+      for ( let i = 1; i < 6; ++i )
+      {
+         let x = Math.floor( W*i/6 );
+         if ( !( Math.abs( row[x] - image.sample( x, y, 0 ) ) < 1.0e-6 ) )
+            return image;
+      }
+   }
+   catch ( e )
+   {
+      return image;
+   }
+   return { hkRows: true, width: W, height: image.height, numberOfChannels: C,
+            sample: ( x, y, k ) => {
+               let key = y*C + k, row = rows[key];
+               if ( row === undefined )
+               {
+                  row = rows[key] = read( y, k );
+                  order.push( key );
+                  if ( order.length > 256 )
+                     delete rows[order.shift()];
+               }
+               return row[x];
+            } };
+}
+
 function hkMeasure( image )
 {
+   let start = Date.now();
+   try
+   {
+      return hkMeasureImage( hkReader( image ) );
+   }
+   finally
+   {
+      hkTime.measure += Date.now() - start;
+   }
+}
+
+function hkMeasureImage( image )
+{
+   let C = image.numberOfChannels == 1 ? [ 0 ] : [ 0, 1, 2 ];
    let W = image.width, H = image.height;
    let step = Math.max( 1, Math.floor( Math.sqrt( W*H/60000 ) ) );
    let N = 8;   // 8x8 mezős rács
    let cells = [];
    for ( let i = 0; i < N*N; ++i )
       cells.push( [] );
-   let all = [], pairs = [], ch = [ [], [], [] ], G = 16, tiles = [];
+   let all = [], pairs = [], ch = C.map( () => [] ), G = 16, tiles = [], zeros = 0;
    for ( let i = 0; i < G*G; ++i )
-      tiles.push( [ [], [], [] ] );
-   let mean = ( x, y ) => ( image.sample( x, y, 0 ) + image.sample( x, y, 1 ) + image.sample( x, y, 2 ) )/3;
+      tiles.push( C.map( () => [] ) );
+   let mean = ( x, y ) => C.reduce( ( s, k ) => s + image.sample( x, y, k ), 0 )/C.length;
    for ( let y = Math.floor( step/2 ); y < H; y += step )
       for ( let x = Math.floor( step/2 ); x < W - 4; x += step )
       {
-         let c = [ 0, 1, 2 ].map( k => image.sample( x, y, k ) );
-         let v = ( c[0] + c[1] + c[2] )/3;
+         let c = C.map( k => image.sample( x, y, k ) );
+         if ( Math.min.apply( null, c ) <= 0 )
+            ++zeros;
+         let v = c.reduce( ( s, q ) => s + q, 0 )/C.length;
          let d = Math.abs( v - mean( x + 4, y ) );
-         for ( let k = 0; k < 3; ++k )
+         for ( let k of C )
             ch[k].push( c[k] );
          let tile = tiles[ Math.floor( y*G/H )*G + Math.floor( x*G/W ) ];
-         for ( let k = 0; k < 3; ++k )
+         for ( let k of C )
             tile[k].push( c[k] );
          all.push( v );
          pairs.push( [ v, d ] );
@@ -329,22 +385,30 @@ function hkMeasure( image )
    let dark = hkSort( pairs.filter( p => p[0] <= med ).map( p => p[1] ) );
    let noise = Math.max( 1.0e-9, 1.4826*hkQuantile( dark, 0.5 )/Math.SQRT2 );
    let channels = ch.map( c => hkQuantile( hkSort( c ), 0.5 ) );
-   // Zöldes mezők aránya semleges háttérhez képest. Mezőnkénti mediánból, így a zaj nem számít zöldnek.
-   let green = tiles.filter( t => {
-      let v = t.map( ( c, k ) => hkQuantile( hkSort( c ), 0.5 ) - channels[k] );
+   // Mezőnkénti mediánok, így a zaj nem számít színnek.
+   let grids = C.map( k => tiles.map( t => hkQuantile( hkSort( t[k] ), 0.5 ) ) );
+   let part = test => C.length == 1 ? 0 : tiles.filter( ( t, i ) => test( i ) ).length/tiles.length;
+   // Zöldes mezők aránya semleges háttérhez képest.
+   let green = part( i => {
+      let v = C.map( k => grids[k][i] - channels[k] );
       return v[1] - Math.max( v[0], v[2] ) > 0.5*noise;
-   } ).length/tiles.length;
+   } );
+   // Lilás vagy tiszta kék mezők aránya: a zöld elmarad a vörös és a kék átlagától.
+   let magenta = part( i => ( grids[0][i] + grids[2][i] )/2 - grids[1][i] > 0.03 );
    return {
       med: med,
       mad: 1.4826*hkQuantile( hkSort( all.map( v => Math.abs( v - med ) ) ), 0.5 ),
       channels: channels,
       green: green,
+      magenta: magenta,
+      grids: grids,
       p001: hkQuantile( all, 0.001 ),
       p99: hkQuantile( all, 0.99 ),
       p05: hkQuantile( all, 0.05 ),
       p95: hkQuantile( all, 0.95 ),
       p995: hkQuantile( all, 0.995 ),
       noise: noise,
+      zero: zeros/pairs.length,
       grid: cells.map( c => hkQuantile( hkSort( c ), 0.5 ) ),
       N: N
    };
@@ -476,10 +540,351 @@ function hkRender( win, linear, stretch )
 }
 
 // ---------------------------------------------------------------------------
+// MÉRÉSEK: az ajánlás alapjául szolgáló számok a konzolra és a választások listájába
+// ---------------------------------------------------------------------------
+
+// A képpont fényessége; színes képnél a három csatorna átlaga.
+function hkLevel( image )
+{
+   return image.numberOfChannels == 1 ? ( x, y ) => image.sample( x, y, 0 )
+                                      : ( x, y ) => ( image.sample( x, y, 0 ) + image.sample( x, y, 1 ) + image.sample( x, y, 2 ) )/3;
+}
+
+// A négy sarok sötét részének fényessége az előnézet nyújtásában (0-1): bal felső, jobb felső, bal alsó, jobb alsó.
+function hkCornerLevels( M )
+{
+   let n = M.grids[0].length, G = Math.sqrt( n ), corner = [ [], [], [], [] ];
+   let c0 = Math.min( Math.max( M.med - 2.8*M.mad, 0 ), 1 );
+   let m = Math.min( 0.5, Math.max( 1.0e-6, Math.mtf( 0.20, Math.max( M.med - c0, 1.0e-7 ) ) ) );
+   for ( let i = 0; i < n; ++i )
+   {
+      let a = i % G, b = Math.floor( i/G ), x = M.grids.reduce( ( s, g ) => s + g[i], 0 )/M.grids.length;
+      if ( ( a < 2 || a >= G - 2 ) && ( b < 3 || b >= G - 3 ) )
+         corner[( a < 2 ? 0 : 1 ) + ( b < 3 ? 0 : 2 )].push( Math.mtf( m, Math.max( 0, ( x - c0 )/( 1 - c0 ) ) ) );
+   }
+   return corner.map( c => hkQuantile( hkSort( c ), 0.25 ) );
+}
+
+// Mennyire különbözik a négy sarok? Ha a köd kitölti a képet, a lejtés elvész benne, a sarkokon viszont még látszik.
+function hkCornerSpread( M )
+{
+   let v = hkCornerLevels( M );
+   return Math.max.apply( null, v ) - Math.min.apply( null, v );
+}
+
+// A kép mekkora része majdnem fekete a nyújtás után?
+function hkDarkPart( image )
+{
+   image = hkReader( image );
+   // 9 pont átlaga, különben a szemcse sötét képpontjai is fekete résznek számítanának.
+   let W = image.width, H = image.height, d = Math.max( 1, Math.round( W/2000 ) ), v = hkLevel( image );
+   let step = Math.max( 1, Math.floor( Math.sqrt( W*H/40000 ) ) ), n = 0, dark = 0;
+   for ( let y = d; y < H - d; y += step )
+      for ( let x = d; x < W - d; x += step, ++n )
+      {
+         let sum = 0;
+         for ( let j = -d; j <= d; j += d )
+            for ( let i = -d; i <= d; i += d )
+               sum += v( x + i, y + j );
+         if ( sum/9 <= 0.06 )
+            ++dark;
+      }
+   return dark/n;
+}
+
+// Mennyit vett ki az egyik kép a másikhoz képest? Az eltérések középértéke.
+function hkRemoved( a, b )
+{
+   a = hkReader( a );
+   b = hkReader( b );
+   let W = a.width, H = a.height, step = Math.max( 1, Math.floor( Math.sqrt( W*H/40000 ) ) ), d = [];
+   let ch = a.numberOfChannels == 1 ? [ 0 ] : [ 0, 1, 2 ];
+   for ( let y = 0; y < H; y += step )
+      for ( let x = 0; x < W; x += step )
+         d.push( ch.reduce( ( s, k ) => s + Math.abs( a.sample( x, y, k ) - b.sample( x, y, k ) ), 0 )/ch.length );
+   return hkQuantile( hkSort( d ), 0.5 );
+}
+
+// Finom részlet: mennyire tér el egy pont a környezetétől, átlagosan.
+function hkDetail( image )
+{
+   image = hkReader( image );
+   let W = image.width, H = image.height, v = hkLevel( image ), r = Math.max( 3, Math.round( W/300 ) );
+   let step = Math.max( 1, Math.floor( Math.sqrt( W*H/40000 ) ) ), n = 0, sum = 0;
+   for ( let y = r; y < H - r; y += step )
+      for ( let x = r; x < W - r; x += step, ++n )
+         sum += Math.abs( v( x, y ) - ( v( x - r, y ) + v( x + r, y ) + v( x, y - r ) + v( x, y + r ) )/4 );
+   return n ? sum/n : 0;
+}
+
+// Azoknak a pontoknak az aránya, ahol a kép (a másik képhez képest) legalább ennyivel fényesebb.
+function hkAbove( image, base, limit )
+{
+   image = hkReader( image );
+   let v = hkLevel( image ), b = () => 0;
+   if ( base )
+      b = hkLevel( hkReader( base ) );
+   let W = image.width, H = image.height, step = Math.max( 1, Math.floor( Math.sqrt( W*H/160000 ) ) ), n = 0, k = 0;
+   for ( let y = 0; y < H; y += step )
+      for ( let x = 0; x < W; x += step, ++n )
+         if ( v( x, y ) - b( x, y ) >= limit )
+            ++k;
+   return k/n;
+}
+
+// A legnagyobb, beégett csillag szélessége képpontban a csúcs ötödénél, vagy 0. A nagy kiterjedésű ködmag nem számít.
+function hkWidestStar( image, M )
+{
+   image = hkReader( image );
+   let W = image.width, H = image.height, v = hkLevel( image ), s = 4, B = 64, limit = Math.max( 40, Math.round( 0.015*W ) );
+   let tops = {}, best = 0;
+   for ( let y = 0; y < H; y += s )
+      for ( let x = 0; x < W; x += s )
+      {
+         let p = v( x, y ), key = Math.floor( y/B )*10000 + Math.floor( x/B );
+         if ( p > 0.15 && ( !tops[key] || p > tops[key].p ) )
+            tops[key] = { p: p, x: x, y: y };
+      }
+   for ( let t of Object.values( tops ).filter( t => t.p - M.med > 20*M.noise ).sort( ( a, b ) => b.p - a.p ).slice( 0, 60 ) )
+   {
+      let level = M.med + 0.2*( t.p - M.med ), width = 1.0e9;
+      // Négy irányban, és a legkisebb számít, így a tüskék nem zavarnak.
+      for ( let [ dx, dy ] of [ [ 1, 0 ], [ 0, 1 ], [ 1, 1 ], [ 1, -1 ] ] )
+      {
+         let n = 1;
+         for ( let side of [ 1, -1 ] )
+            for ( let d = 1; d <= limit; ++d, ++n )
+            {
+               let x = t.x + side*d*dx, y = t.y + side*d*dy;
+               if ( x < 0 || y < 0 || x >= W || y >= H || v( x, y ) < level )
+                  break;
+            }
+         width = Math.min( width, n*Math.sqrt( dx*dx + dy*dy ) );
+      }
+      if ( width < limit )
+         best = Math.max( best, width );
+   }
+   return best;
+}
+
+// Az átlagos csillagméret, a legnagyobb csillag, és hogy ez kiugróan nagy-e. Az eredményt M megjegyzi.
+function hkStarInfo( M, image )
+{
+   if ( !M.star )
+   {
+      let size = hkStarSize( image, M.med ), widest = hkWidestStar( image, M );
+      M.star = { size: size, widest: widest, big: widest >= Math.max( 10, 3*( size || 4 ) ) };
+   }
+   return M.star;
+}
+
+function hkBigStarReason( M )
+{
+   return L( "van a képen nagyon fényes csillag (kb. %1 képpont széles), és az erősebb élesítés a leválasztása után gyűrűt hagyhat a helyén. A köd a csillagok leválasztása után külön kap élesítést",
+             "there is a very bright star in the image (about %1 pixels wide), and stronger sharpening may leave a ring in its place after star removal. The nebula is sharpened separately once the stars are removed", M.star.widest.toFixed( 0 ) );
+}
+
+// Oszlopokba rendezett sorok. rows: [ [ név, érték, ... ] ]
+function hkTable( heads, rows )
+{
+   let all = [ [ "" ].concat( heads ) ].concat( rows ).map( r => r.map( String ) );
+   let width = all[0].map( ( h, i ) => Math.max.apply( null, all.map( r => r[i].length ) ) );
+   return all.map( r => r.map( ( c, i ) => i == 0 ? c + " ".repeat( width[i] - c.length ) : " ".repeat( width[i] - c.length ) + c ).join( "  " ) );
+}
+
+// Az egyes változatok mért adatai. sets: [ { cim, images } ]; info: { M, image, base }.
+// Függvényt ad vissza, amely a sorokat az éppen beállított nyelven írja ki, vagy null-t.
+function hkFigures( kind, names, sets, info )
+{
+   let pc = v => ( 100*v ).toFixed( 1 ) + "%", hundred = v => ( 100*v ).toFixed( 1 );
+   let table = ( heads, cells ) => () => hkTable( heads(), names.map( ( n, i ) => [ ( i + 1 ) + ". " + n ].concat( cells.map( c => c[i] ) ) ) );
+   if ( kind == "eles" )
+   {
+      let s = hkStarInfo( info.M, info.image ), snr = hkSNR( info.M );
+      return () => [ L( "Jel-zaj arány: %1", "Signal-to-noise ratio: %1", snr.toFixed( 0 ) ),
+                     L( "Átlagos csillagméret: %1 képpont, a legnagyobb csillag: %2 képpont", "Average star size: %1 pixels, largest star: %2 pixels",
+                        s.size ? s.size.toFixed( 1 ) : "-", s.widest ? s.widest.toFixed( 0 ) : "-" ) +
+                     ( s.big ? L( " (kiugróan fényes)", " (exceptionally bright)" ) : "" ) ].map( String );
+   }
+   let images = sets[0].images;
+   switch ( kind )
+   {
+   case "hatter":
+      {
+         let c = images.map( q => hkCornerLevels( hkMeasure( q ) ) );
+         let f = table( () => [ L( "BF", "TL" ), L( "JF", "TR" ), L( "BA", "BL" ), L( "JA", "BR" ), L( "eltérés", "spread" ) ],
+                       [ 0, 1, 2, 3 ].map( k => c.map( v => hundred( v[k] ) ) ).concat( [ c.map( v => hundred( Math.max.apply( null, v ) - Math.min.apply( null, v ) ) ) ] ) );
+         return () => [ String( L( "A sarkok fényessége (bal/jobb felső, bal/jobb alsó):", "Brightness of the corners (top left/right, bottom left/right):" ) ) ].concat( f() );
+      }
+   case "zaj":
+      {
+         let cells = sets.map( s => {
+            let n = s.images.map( q => hkMeasure( q ).noise );
+            return n.map( v => ( 100*v/n[0] ).toFixed( 0 ) + "%" );
+         } );
+         return table( () => sets.map( s => sets.length == 1 ? L( "maradék szemcse", "remaining grain" ) : L( "szemcse: %1", "grain: %1", s.cim ) ), cells );
+      }
+   case "reszlet":
+      {
+         let d = images.map( hkDetail );
+         return table( () => [ L( "finom részlet", "fine detail" ) ], [ d.map( v => ( 100*v/Math.max( d[0], 1.0e-9 ) ).toFixed( 0 ) + "%" ) ] );
+      }
+   case "szint":
+   case "vilagositas":
+      {
+         let M = images.map( hkMeasure ), heads = [ L( "háttér", "backgr." ), L( "fényes", "bright" ), L( "fekete", "black" ), L( "beégett", "burnt" ) ];
+         let cells = [ M.map( m => m.med.toFixed( 2 ) ), M.map( m => m.p99.toFixed( 2 ) ), images.map( q => pc( hkDarkPart( q ) ) ), images.map( q => pc( hkAbove( q, null, 0.98 ) ) ) ];
+         // Ha a változatok fényessége nagyon eltér, a részlet mérőszáma csak a világosítást követné.
+         if ( kind == "szint" )
+         {
+            let d = images.map( hkDetail );
+            heads.push( L( "részlet", "detail" ) );
+            cells.push( d.map( v => ( 100*v/Math.max( d[0], 1.0e-9 ) ).toFixed( 0 ) + "%" ) );
+         }
+         return table( () => heads, cells );
+      }
+   case "szin":
+      {
+         let M = images.map( hkMeasure );
+         return table( () => [ L( "színesség", "color" ), L( "zöldes", "green" ), L( "lilás", "purple" ), L( "sarkok eltérése", "corner diff." ) ],
+                       [ M.map( m => hundred( hkChroma( m ) ) ), M.map( m => pc( m.green ) ), M.map( m => pc( m.magenta ) ), M.map( m => hundred( hkCornerColor( m ) ) ) ] );
+      }
+   case "zold":
+      return table( () => [ L( "zöldes rész", "greenish part" ) ], [ images.map( q => pc( hkMeasure( q ).green ) ) ] );
+   case "csillag":
+      return table( () => [ L( "csillagok a kép területén", "area covered by stars" ) ], [ images.map( q => ( 100*hkAbove( q, info.base, 0.10 ) ).toFixed( 2 ) + "%" ) ] );
+   }
+   return null;
+}
+
+// Kiírja a méréseket a konzolra. Hiba esetén a feldolgozás megy tovább nélkülük.
+function hkPrintFigures( f )
+{
+   try
+   {
+      let figures = f();
+      if ( figures )
+      {
+         console.writeln( "<end><cbr>  " + L( "Mérések:", "Measurements:" ) );
+         for ( let line of figures() )
+            console.writeln( "     " + line );
+      }
+      return figures;
+   }
+   catch ( e )
+   {
+      console.warningln( "** " + L( "A méréseket nem sikerült kiírni: %1", "The measurements could not be shown: %1", e ) );
+      return null;
+   }
+}
+
+// A csillagok félértékszélessége képpontban, a csak csillagokat tartalmazó lineáris képen; null, ha kevés a mérhető.
+function hkStarSize( image, background )
+{
+   image = hkReader( image );
+   background = background || 0;
+   let W = image.width, H = image.height, T = Math.min( 400, W, H ), found = [];
+   let v = hkLevel( image ), raw = v;
+   v = ( x, y ) => raw( x, y ) - background;
+   for ( let [ fx, fy ] of [ [ 0.5, 0.5 ], [ 0.25, 0.25 ], [ 0.75, 0.25 ], [ 0.25, 0.75 ], [ 0.75, 0.75 ] ] )
+   {
+      let x0 = Math.round( fx*( W - T ) ), y0 = Math.round( fy*( H - T ) );
+      for ( let y = y0 + 12; y < y0 + T - 12; ++y )
+         for ( let x = x0 + 12; x < x0 + T - 12; ++x )
+         {
+            let p = v( x, y );
+            if ( p < 0.01 || p > 0.60 )   // a halványak zajosak, a nagyon fényesek teteje lapos
+               continue;
+            let top = true;
+            for ( let j = -2; j <= 2 && top; ++j )
+               for ( let i = -2; i <= 2 && top; ++i )
+                  if ( ( i || j ) && ( v( x + i, y + j ) > p || v( x + i, y + j ) == p && ( j < 0 || j == 0 && i < 0 ) ) )
+                     top = false;
+            if ( !top )
+               continue;
+            // Mind a négy irányban meddig csökken a felére?
+            let sum = 0, ok = true;
+            for ( let [ dx, dy ] of [ [ 1, 0 ], [ -1, 0 ], [ 0, 1 ], [ 0, -1 ] ] )
+            {
+               let a = p, d = 0;
+               while ( ok && a > p/2 )
+               {
+                  let b = v( x + ( d + 1 )*dx, y + ( d + 1 )*dy );
+                  if ( ++d > 10 )
+                     ok = false;
+                  else if ( b <= p/2 )
+                     sum += d - 1 + ( a - p/2 )/Math.max( 1.0e-9, a - b );
+                  a = b;
+               }
+            }
+            if ( ok )
+               found.push( { p: p, w: sum/2 } );
+         }
+   }
+   if ( found.length < 10 )
+      return null;
+   // A fényesebb fele megbízhatóbb.
+   found.sort( ( a, b ) => b.p - a.p );
+   let w = hkSort( found.slice( 0, Math.max( 10, Math.ceil( found.length/2 ) ) ).map( f => f.w ) );
+   return Math.min( 12, Math.max( 1, hkQuantile( w, 0.5 ) ) );
+}
+
+// Túljavítás: a kép egy része nullára esett, vagy a legsötétebb mező sokkal jobban elvált a
+// háttértől, mint előtte. A szétválást a képek saját szórásához méri.
+function hkOverdone( before, after )
+{
+   let depth = M => ( M.med - Math.min.apply( null, M.grids[0] ) )/Math.max( M.mad, 1.0e-9 );
+   return after.zero > before.zero + 0.0005 || depth( after ) > Math.max( 1.5*depth( before ), 1.5 );
+}
+
+// BlurXTerminator csak a ködre, kézi PSF-fel: csillagok nélküli képen nincs miből automatikusan mérni.
+function hkBlurXNebula( amount, psf )
+{
+   let P = hkBlurX( { correct_only: false, stars: 0, nonstellar: amount } );
+   P.auto_nonstellar_psf = false;
+   let key = [ "nonstellar_diameter", "nonstellar_psf_diameter", "psf_diameter" ].find( k => P[k] !== undefined );
+   if ( !key )
+      throw new Error( L( "Ennek a BlurXTerminator-verziónak nem ismerem a PSF-beállítását.", "The PSF setting of this BlurXTerminator version is unknown." ) );
+   P[key] = psf;
+   return P;
+}
+
+// A kép átlagos színessége: a legerősebb és a leggyengébb csatorna különbsége.
+function hkChroma( M )
+{
+   let n = M.grids[0].length, sum = 0;
+   for ( let i = 0; i < n; ++i )
+   {
+      let v = M.grids.map( g => g[i] );
+      sum += Math.max.apply( null, v ) - Math.min.apply( null, v );
+   }
+   return sum/n;
+}
+
+// A négy sarok színe mennyire tér el egymástól? A csatornák különbségének legnagyobb eltérése.
+function hkCornerColor( M )
+{
+   let G = Math.sqrt( M.grids[0].length ), corner = [ [], [], [], [] ];
+   for ( let i = 0; i < G*G; ++i )
+   {
+      let a = i % G, b = Math.floor( i/G );
+      if ( ( a < 2 || a >= G - 2 ) && ( b < 2 || b >= G - 2 ) )
+         corner[( a < 2 ? 0 : 1 ) + ( b < 2 ? 0 : 2 )].push( i );
+   }
+   let worst = 0;
+   for ( let p of [ [ 0, 1 ], [ 0, 2 ], [ 1, 2 ] ] )
+   {
+      let v = corner.map( c => c.reduce( ( a, i ) => a + M.grids[p[0]][i] - M.grids[p[1]][i], 0 )/c.length );
+      worst = Math.max( worst, Math.max.apply( null, v ) - Math.min.apply( null, v ) );
+   }
+   return worst;
+}
+
+// ---------------------------------------------------------------------------
 // LÉPÉSEK
 //
 // variants( state ) -> [ { nev, leiras, run( win, state ) } ]
-// suggest( M, state ) -> { index, miert }
+// suggest( M, state, variants, results ) -> { index, miert }
 // ---------------------------------------------------------------------------
 
 function hkNoop() {}
@@ -493,7 +898,7 @@ var hkSteps = [
    ownStretch: true,
    variants: state => [
       { kulcs: "nincs", nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a kamera színegyensúlya.", "Keeps the camera color balance." ), run: hkNoop }
-   ].concat( state.win.hasAstrometricSolution ? [
+   ].concat( hkOriginal.hasAstrometricSolution ? [
       { kulcs: "spcc", optional: true, nev: L( "SPCC, szélessávú", "SPCC, broadband" ), leiras: L( "Szűrő nélkül vagy UV/IR-szűrővel készült képhez.", "For images taken without a filter or with a UV/IR cut filter." ),
         run: function( win ) { this.sigma = hkSPCC( win, false ); } },
       { kulcs: "dual", optional: true, nev: L( "SPCC, kétsávos", "SPCC, dual-band" ), leiras: L( "H-alfa + OIII szűrőhöz, például L-eXtreme.", "For H-alpha + OIII filters such as the L-eXtreme." ),
@@ -504,7 +909,7 @@ var hkSteps = [
    ] ),
    suggest: ( M, state, variants ) => {
       let find = k => variants.findIndex( v => v.kulcs == k );
-      let dual = hkIsDualband( state.win );
+      let dual = hkIsDualband( hkOriginal );
       if ( dual && find( "dual" ) >= 0 )
          return { index: find( "dual" ), miert: L( "a fejléc szerint kétsávos szűrővel készült a kép", "according to the header the image was taken with a dual-band filter" ) };
       // Ugyanazokra a csillagokra illesztünk: amelyik modell szórása sokkal kisebb, az írja le jobban a szűrőt.
@@ -514,7 +919,7 @@ var hkSteps = [
       if ( !dual && find( "spcc" ) >= 0 )
          return { index: find( "spcc" ), miert: L( "ez a legpontosabb. Ha kétsávos szűrőt használtál, válaszd a kétsávosat", "it is the most accurate. If you used a dual-band filter, choose the dual-band one" ) };
       if ( find( "egyszeru" ) >= 0 )
-         return { index: find( "egyszeru" ), miert: state.win.hasAstrometricSolution
+         return { index: find( "egyszeru" ), miert: hkOriginal.hasAstrometricSolution
             ? L( "a katalógus csillagai nem illeszkednek a képre, ezért az SPCC nem használható. Futtasd le újra az ImageSolver scriptet ezen a képen, és próbáld újra", "the catalog stars do not match the image, so SPCC cannot be used. Run the ImageSolver script on this image again, then retry" )
             : L( "a képnek nincs asztrometriai megoldása. A pontosabb SPCC-hez előbb futtasd az ImageSolver scriptet", "the image has no astrometric solution. For the more accurate SPCC, run the ImageSolver script first" ) };
       return { index: 0, miert: L( "egyik színkalibráció sem futott le, az ok a konzolon olvasható", "none of the color calibrations completed; see the console for the reason" ) };
@@ -522,6 +927,7 @@ var hkSteps = [
 },
 {
    nev: L( "Zöld elszíneződés", "Green cast" ),
+   adat: "zold",
    mit: L( "SCNR: visszaveszi a zöld többletet. Kétsávos képnél a kékeszöld OIII-ködöt is kékebbé teszi.", "SCNR: reduces excess green. In dual-band images it also turns teal OIII nebulosity bluer." ),
    variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop } ].concat(
       HK.zold.map( ( a, i ) => ( {
@@ -558,16 +964,22 @@ var hkSteps = [
 },
 {
    nev: L( "Élesítés", "Sharpening" ),
+   adat: "eles",
    mit: L( "BlurXTerminator: javítja a csillagokat, és visszahozza a köd részleteit.", "BlurXTerminator: corrects the stars and recovers nebula detail." ),
    crop: true,
    skip: true,
    variants: () => HK.blurx.map( b => ( {
       nev: b.nev,
-      leiras: b.correct_only ? L( "Csak a torz csillagokat javítja, a köd marad.", "Only corrects distorted stars and leaves the nebula as it is." )
+      leiras: b.correct_only ? L( "A csillagokat javítja. A köd a csillagok leválasztása után külön kap élesítést, így fényes csillagnál kisebb a gyűrű esélye.", "Corrects the stars. The nebula is sharpened separately after star removal, so a ring around a bright star is less likely." )
                              : L( "Csillag: %1, köd: %2", "Stars: %1, nebula: %2", b.stars.toFixed( 2 ), b.nonstellar.toFixed( 2 ) ),
-      run: win => hkExecute( hkBlurX( b ), win )
+      run: ( win, state, result ) => {
+         hkExecute( hkBlurX( b ), win );
+         result.late = b.correct_only;   // a köd élesítése ilyenkor külön lépés
+      }
    } ) ),
-   suggest: M => ( hkSNR( M ) < 6 )
+   suggest: ( M, state ) => hkStarInfo( M, state.win.mainView.image ).big
+      ? { index: 0, miert: hkBigStarReason( M ) }
+      : ( hkSNR( M ) < 6 )
       ? { index: 0, miert: L( "a kép még zajos, az élesítés a zajból is mintázatot csinálna", "the image is still noisy, and sharpening would turn noise into patterns" ) }
       : { index: 2, miert: L( "ennyi jel elbírja, és ez hozza ki a legtöbb részletet. Ha a szálak vagy a csillagok műviesnek látszanak, válaszd a mérsékeltet", "the signal is good enough for it and it brings out the most detail. If the filaments or stars look artificial, choose the moderate one" ) }
 },
@@ -587,7 +999,29 @@ var hkSteps = [
    suggest: () => ( { index: 0, miert: L( "így sem a háttér kiegyenlítését, sem a nyújtást nem zavarják a csillagok", "this way the stars disturb neither the gradient removal nor the stretch" ) } )
 },
 {
+   nev: L( "Köd élesítése", "Nebula sharpening" ),
+   adat: "reszlet",
+   mit: L( "BlurXTerminator a csillagok nélküli képen, kézi PSF-fel. A PSF méretét a script a leválasztott csillagokon méri meg.", "BlurXTerminator on the starless image with a manual PSF. The script measures the PSF size on the removed stars." ),
+   crop: true,
+   when: state => !!state.late && state.stars != null,
+   variants: state => {
+      let psf = hkStarSize( state.stars.mainView.image );
+      if ( psf == null )
+         console.warningln( "** " + L( "Kevés a mérhető csillag, ezért 4 képpontos PSF-fel számolok.", "Too few measurable stars, so a PSF of 4 pixels is used." ) );
+      psf = psf || 4;
+      return [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop } ].concat( HK.blurx.filter( b => !b.correct_only ).map( b => ( {
+         nev: b.nev,
+         leiras: L( "Köd: %1, PSF: %2 képpont", "Nebula: %1, PSF: %2 pixels", b.nonstellar.toFixed( 2 ), psf.toFixed( 1 ) ),
+         run: win => hkExecute( hkBlurXNebula( b.nonstellar, psf ), win )
+      } ) ) );
+   },
+   suggest: M => ( hkSNR( M ) < 6 )
+      ? { index: 0, miert: L( "a kép még zajos, az élesítés a zajból is mintázatot csinálna", "the image is still noisy, and sharpening would turn noise into patterns" ) }
+      : { index: 1, miert: L( "a mérsékelt kiemeli a szálakat. Nézd meg a fényes csillagok helyét is, nem maradt-e ott gyűrű", "the moderate one brings out the filaments. Also check that no ring is left where the bright stars were" ) }
+},
+{
    nev: L( "Háttér kiegyenlítése", "Gradient removal" ),
+   adat: "hatter",
    mit: L( "Kiveszi a fényszennyezés és a Hold okozta átmenetet (GradientCorrection).", "Removes gradients caused by light pollution and the Moon (GradientCorrection)." ),
    ownStretch: true,
    variants: () => [
@@ -597,15 +1031,25 @@ var hkSteps = [
       { nev: L( "Teljes", "Full" ), leiras: L( "Foltokat is kiegyenlít, de halvány ködöt is elvihet.", "Also evens out patches, but may remove faint nebulosity." ),
         run: win => hkExecute( hkGC( false ), win ) }
    ],
-   suggest: M => {
+   suggest: ( M, state, variants, results ) => {
       let g = hkGradient( M );
       if ( g.amplitude < 1 || g.r2 < 0.35 )
+      {
+         // Ha a köd kitölti a képet, a lejtés elvész benne, a sarkokon viszont még látszik.
+         let A = results.map( r => hkMeasure( r.win.mainView.image ) ), before = hkCornerSpread( A[0] );
+         let left = k => hkOverdone( A[0], A[k] ) ? 1 : hkCornerSpread( A[k] );
+         let i = left( 2 ) < 0.6*left( 1 ) ? 2 : 1;   // a lejtés kíméletesebb, a teljes csak akkor kell, ha sokkal jobb
+         if ( before > HK.sarok && left( i ) < 0.6*before )
+            return { index: i, miert: L( "a köd kitölti a képet, de a négy sarok nem egyforma sötét, és ez kiegyenlíti őket. Nézd meg, megmaradt-e a halvány köd", "the nebula fills the frame, but the four corners are not equally dark, and this evens them out. Check whether the faint nebulosity survives" ) };
          return { index: 0, miert: L( "nem látszik egyirányú átmenet, az eltérések inkább magából a ködből jönnek", "there is no one-directional gradient; the differences seem to come from the nebula itself" ) };
+      }
       return { index: 2, miert: L( "a háttér egyenetlen, és a csillagok már nem zavarják a mérést. Nézd meg, hogy a halvány ködfátyol megmarad-e; ha elhalványul, válaszd az egyenletes lejtést", "the background is uneven, and the stars no longer disturb the measurement. Check that the faint nebulosity survives; if it fades, choose the even slope" ) };
    }
 },
 {
    nev: L( "Zajszűrés", "Noise reduction" ),
+   adat: "zaj",
+   mixed: true,
    mit: L( "NoiseXTerminator a még lineáris képen.", "NoiseXTerminator on the still linear image." ),
    crop: true,
    skip: true,
@@ -625,6 +1069,7 @@ var hkSteps = [
 },
 {
    nev: L( "Nyújtás", "Stretch" ),
+   adat: "vilagositas",
    mit: L( "Innentől látható, nem lineáris a kép.", "From here on the image is visible and nonlinear." ),
    stretches: true,
    variants: state => HK.nyujtas.map( ( t, i ) => ( {
@@ -658,6 +1103,7 @@ var hkSteps = [
 },
 {
    nev: L( "Fényes részek visszahúzása", "Highlight compression" ),
+   adat: "szint",
    mit: L( "A görbe egyenletesen sötétíti a legfényesebb részt. A HDRMultiscaleTransform helyi részletet is kiemel, de a nagyon fényes magot eltorzíthatja.", "The curve darkens the brightest part evenly. HDRMultiscaleTransform also brings out local detail, but can distort a very bright core." ),
    variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop } ].concat(
       HK.csucs.map( ( k, i ) => ( {
@@ -689,6 +1135,7 @@ var hkSteps = [
 },
 {
    nev: L( "Porfelhők kiemelése", "Dust and faint detail" ),
+   adat: "vilagositas",
    mit: L( "CurvesTransformation: világosítja a halvány porfelhőket, a hátteret és a fényes ködöt közben szinte a helyén hagyja.", "CurvesTransformation: brightens faint dust clouds while leaving the background and the bright nebula almost unchanged." ),
    variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop } ].concat(
       HK.por.map( ( a, i ) => ( {
@@ -710,6 +1157,7 @@ var hkSteps = [
 },
 {
    nev: L( "Helyi kontraszt", "Local contrast" ),
+   adat: "szint",
    mit: L( "LocalHistogramEqualization: kiemeli a szálakat és a sötét porsávokat.", "LocalHistogramEqualization: brings out filaments and dark dust lanes." ),
    variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop } ].concat(
       HK.lhe.map( ( a, i ) => ( {
@@ -727,6 +1175,7 @@ var hkSteps = [
 },
 {
    nev: L( "Végső kontraszt", "Final contrast" ),
+   adat: "szint",
    mit: L( "Finom S-görbe: sötétebb háttér, fényesebb köd.", "Gentle S-curve: darker background, brighter nebula." ),
    variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop } ].concat(
       [ [ 0.90, 0.05 ], [ 0.78, 0.10 ] ].map( ( k, i ) => ( {
@@ -740,14 +1189,17 @@ var hkSteps = [
             hkExecute( P, win );
          }
       } ) ) ),
-   suggest: ( M, state ) => state.dust
+   suggest: ( M, state, variants, results ) => state.dust
       ? { index: 0, miert: L( "ez a görbe visszasötétítené az előbb kiemelt porfelhőket", "this curve would darken the dust clouds you have just brought out" ) }
       : ( M.med < 0.07 )
       ? { index: 0, miert: L( "a háttér már most is nagyon sötét", "the background is already very dark" ) }
+      : ( hkDarkPart( results[2].win.mainView.image ) < HK.sotetresz )
+      ? { index: 2, miert: L( "az erősebbnél is alig lesz fekete rész, a köd viszont jobban kiemelkedik. Ha a halvány köd fontosabb, válaszd az enyhét", "even the stronger one leaves hardly any black areas, and the nebula stands out more. If the faint nebulosity matters more, choose the mild one" ) }
       : { index: 1, miert: L( "kicsit mélyebb lesz a háttér, és jobban kiemelkedik a köd", "the background gets slightly darker and the nebula stands out more" ) }
 },
 {
    nev: L( "Telítettség", "Saturation" ),
+   adat: "szin",
    mit: L( "CurvesTransformation: élénkebb színek a ködben vagy a galaxisban.", "CurvesTransformation: stronger colors in the nebula or galaxy." ),
    variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop } ].concat(
       HK.szin.map( ( y, i ) => ( {
@@ -763,6 +1215,8 @@ var hkSteps = [
 },
 {
    nev: L( "Utolsó zajszűrés", "Final noise reduction" ),
+   adat: "zaj",
+   mixed: true,
    mit: L( "NoiseXTerminator a kész, nyújtott képen.", "NoiseXTerminator on the finished, stretched image." ),
    crop: true,
    variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop } ].concat(
@@ -771,10 +1225,17 @@ var hkSteps = [
          leiras: L( "Mérték: %1", "Amount: %1", d.toFixed( 2 ) ),
          run: win => hkNoiseX( win, d )
       } ) ) ),
-   suggest: () => ( { index: 2, miert: L( "a világosabb nyújtás után ez simítja ki a háttér szemcséjét. Ha a köd részletei elmosódnak, válaszd az enyhét", "after the brighter stretch this smooths the grain in the background. If nebula detail gets blurred, choose the mild one" ) } )
+   suggest: ( M, state, variants, results ) => {
+      // Amennyit a legerősebb változat kivenne, annyi a zaj.
+      let noise = hkRemoved( results[0].win.mainView.image, results[results.length - 1].win.mainView.image );
+      if ( noise > HK.zajhatar )
+         return { index: 2, miert: L( "maradt még látható szemcse, az enyhe ezt nem venné ki. Ha a sötét felhők viaszosnak látszanak, válaszd az enyhét", "some grain is still visible, and the mild one would not remove it. If the dark clouds look waxy, choose the mild one" ) };
+      return { index: 1, miert: L( "alig maradt zaj, csak egy leheletnyi kell", "little noise is left, only a touch is needed" ) };
+   }
 },
 {
    nev: L( "Csillagok visszatétele", "Star recombination" ),
+   adat: "csillag",
    mit: L( "A csillagok visszakerülnek a ködre.", "Puts the stars back onto the nebula." ),
    needsStars: true,
    variants: () => HK.csillag.map( ( k, i ) => ( {
@@ -928,7 +1389,37 @@ function hkReadSPCC( log, snr, dualband )
    return { bad: !( good( fit.R ) && ( dualband || good( fit.B ) ) ), sigma: fit.R.sigma };
 }
 
+// Az SPCC-hez kell az asztrometriai megoldás. A másolása lassú lehet, ezért egyetlen külön ablak kapja meg,
+// és mindkét SPCC-változat azon fut; az eredményből csak a képpontok kerülnek át.
+var hkOriginal = null, hkSolved = null;
+
+function hkCopyPixels( from, to )
+{
+   to.mainView.beginProcess( UndoFlag.NoSwapFile );
+   to.mainView.image.assign( from.mainView.image );
+   to.mainView.endProcess();
+}
+
 function hkSPCC( win, dualband )
+{
+   if ( !hkSolved )
+   {
+      let start = Date.now();
+      console.noteln( "<end><cbr>* " + L( "Az asztrometriai megoldás előkészítése az SPCC-hez. Ez eltarthat egy ideig...", "Preparing the astrometric solution for SPCC. This may take a while..." ) );
+      console.flush();
+      CoreApplication.processEvents();
+      let solved = hkClone( hkOriginal, "HK_spcc" );
+      solved.copyAstrometricSolution( hkOriginal );
+      hkSolved = solved;
+      console.writeln( "  " + L( "Elkészült: %1 s", "Done: %1 s", ( ( Date.now() - start )/1000 ).toFixed( 1 ) ) );
+   }
+   hkCopyPixels( win, hkSolved );
+   let sigma = hkRunSPCC( hkSolved, dualband );
+   hkCopyPixels( hkSolved, win );
+   return sigma;
+}
+
+function hkRunSPCC( win, dualband )
 {
    let P = new SpectrophotometricColorCalibration;
    P.applyCalibration = true;
@@ -1141,6 +1632,8 @@ class HKPanel extends Frame
             }
             g.drawBitmap( q.x, q.y, this.cache );
          }
+         if ( this.overlay )
+            this.overlay( g, q );
       }
       finally
       {
@@ -1263,8 +1756,8 @@ class HKDialog extends Dialog
       this.foot = new Label( this );
       this.foot.wordWrapping = true;
       show( () => this.foot.text =
-         ( info.step.crop ? L( "Ez egy kivágat a kép fényes részéről; a kiválasztott változat a teljes képen fut le. ",
-                               "This is a crop of a bright part of the image; the variant you choose is applied to the full image. " ) : "" ) +
+         ( info.step.crop ? L( "Ez egy kivágat a képből; a kiválasztott változat a teljes képen fut le. ",
+                               "This is a crop of the image; the variant you choose is applied to the full image. " ) : "" ) +
          L( "Görgővel nagyíthatsz, húzással mozgathatod a képet, mindegyik együtt mozog. ",
             "Zoom with the mouse wheel and drag to pan; all images move together. " ) +
          ( info.next ? L( "Utána ezt javaslom: %1.", "Next suggested step: %1.", info.next )
@@ -1286,7 +1779,10 @@ class HKDialog extends Dialog
       help.toolTip = HK_LINK;
       help.onClick = () => hkHelp();
       buttons.add( help );
+      if ( info.step.crop )
+         add( L( "Másik részlet", "Another area" ), "area", true );
       buttons.addStretch();
+      add( L( "Megállás, később folytatom", "Pause, continue later" ), "pause", true );
       add( L( "Befejezés itt", "Finish here" ), "stop", true );
       add( L( "Mégsem", "Cancel" ), "cancel", true );
 
@@ -1316,6 +1812,382 @@ class HKDialog extends Dialog
 }
 
 // ---------------------------------------------------------------------------
+// MEGÁLLÁS ÉS FOLYTATÁS
+//
+// Megálláskor a munkaképek XISF-fájlba, a többi adat egy szövegfájlba kerül.
+// A felhasználó a megnyitva hagyott képeken azt csinál, amit akar; a script a következő indításkor
+// a módosított képekkel folytatja.
+// ---------------------------------------------------------------------------
+
+var HK_PAUSE_KEY = "GuidedOSCProcessing/paused";
+
+// A félbehagyott kidolgozások állapotfájljai, a legrégebbitől a legújabbig.
+function hkPausedList()
+{
+   try
+   {
+      let list = JSON.parse( String( Settings.read( HK_PAUSE_KEY, DataType.String ) ) );
+      return Array.isArray( list ) ? list.filter( p => File.exists( p ) ) : [];
+   }
+   catch ( e )
+   {
+      return [];
+   }
+}
+
+function hkRememberPaused( list )
+{
+   try
+   {
+      Settings.write( HK_PAUSE_KEY, DataType.String, JSON.stringify( list.slice( -10 ) ) );
+      return true;
+   }
+   catch ( e )
+   {
+      console.warningln( "** " + e );
+      return false;
+   }
+}
+
+// Ugyanaz az érték vagy függvény mindkét nyelven.
+function hkInBoth( f )
+{
+   let saved = hkLang, both = {};
+   try
+   {
+      for ( let lang of [ "hu", "en" ] )
+      {
+         hkLang = lang;
+         both[lang] = f();
+      }
+   }
+   finally
+   {
+      hkLang = saved;
+   }
+   return both;
+}
+
+function hkFreeze( text )
+{
+   return text instanceof HKText ? hkInBoth( () => String( text ) ) : text == null ? null : String( text );
+}
+
+function hkThaw( text )
+{
+   return text != null && typeof text == "object" ? L( text.hu, text.en ) : text;
+}
+
+// Minden képpontot összegez, a helyével súlyozva: ebből látszik, hozzányúltak-e a képhez.
+function hkSignature( image )
+{
+   image = hkReader( image );
+   let sum = 0;
+   for ( let y = 0; y < image.height; ++y )
+      for ( let x = 0; x < image.width; ++x )
+         for ( let k = 0; k < image.numberOfChannels; ++k )
+            sum += image.sample( x, y, k )*( x % 97 + 1 )*( y % 89 + 1 )*( k + 1 );
+   return sum;
+}
+
+function hkStamp( d )
+{
+   let two = n => ( n < 10 ? "0" : "" ) + n;
+   return { file: d.getFullYear() + two( d.getMonth() + 1 ) + two( d.getDate() ) + "_" + two( d.getHours() ) + two( d.getMinutes() ) + two( d.getSeconds() ),
+            text: d.getFullYear() + "-" + two( d.getMonth() + 1 ) + "-" + two( d.getDate() ) + " " + two( d.getHours() ) + ":" + two( d.getMinutes() ) };
+}
+
+// Az SPCC-hez az eredeti kép asztrometriai megoldása is kell: a nyitott kép, vagy a fájlból megnyitott.
+function hkSolvedSource( list )
+{
+   for ( let f of Object.values( list ).filter( f => f.megoldas ) )
+   {
+      let win = ImageWindow.windows.find( w => hkSamePath( w.filePath, f.filePath ) );
+      if ( !win && f.filePath && File.exists( f.filePath ) )
+      {
+         win = ImageWindow.open( f.filePath )[0];
+         if ( win && !win.isNull )
+            hkWindows.push( win );   // a végén bezárjuk
+      }
+      if ( win && !win.isNull && win.hasAstrometricSolution )
+         return win;
+   }
+   return null;
+}
+
+// Mit kell elmenteni, és hogyan áll belőle vissza az állapot?
+function hkSourceMap( src )
+{
+   return { kep: src };
+}
+
+function hkFolderSource( src )
+{
+   return src;
+}
+
+function hkStateWindows( state )
+{
+   return { kep: state.win, csillagok: state.stars };
+}
+
+function hkStateData( state )
+{
+   return { stretch: state.stretch, late: !!state.late, dust: !!state.dust, dualband: !!state.dualband };
+}
+
+function hkStateFrom( w, data )
+{
+   return Object.assign( { win: w.kep, stars: w.csillagok || null, starless: null, starsBack: false }, data );
+}
+
+function hkSourceFrom( sources, solved )
+{
+   hkOriginal = hkSolvedSource( solved ) || sources.kep;
+   return sources.kep;
+}
+
+function hkMainKey()
+{
+   return "kep";
+}
+
+// A megnyitott munkakép nevének vége.
+function hkRole( key )
+{
+   return key == "kep" ? "" : L( "_csillagok", "_stars" );
+}
+
+// Az eredeti kép mappája, vagy amit a felhasználó választ; null, ha egyik sincs.
+function hkPauseFolder( src )
+{
+   if ( src.filePath )
+      return File.extractDrive( src.filePath ) + File.extractDirectory( src.filePath );
+   let d = new GetDirectoryDialog;
+   d.caption = String( L( "Hová mentsem a félbehagyott kidolgozást?", "Where should the paused processing be saved?" ) );
+   return d.execute() ? d.directory : null;
+}
+
+function hkSaveWindow( win, path )
+{
+   if ( win.saveAs( path, false, false, false, false ) === false )
+      throw new Error( L( "A képet nem sikerült elmenteni: %1", "The image could not be saved: %1", path ) );
+}
+
+// Elmenti az állapotot az i. lépés előtt. Hamis, ha a felhasználó nem választott mappát.
+function hkPause( state, i, src, baseId )
+{
+   let sources = hkSourceMap( src ), dir = hkPauseFolder( hkFolderSource( src ) );
+   if ( !dir )
+      return false;
+   let now = hkStamp( new Date ), base = dir + ( /[\/\\]$/.test( dir ) ? "" : "/" ) + baseId + "_folytatas_" + now.file, path = base + ".json";
+   console.noteln( "<end><cbr>* " + L( "A félbehagyott kidolgozás mentése...", "Saving the paused processing..." ) );
+   console.flush();
+   CoreApplication.processEvents();
+
+   // Ugyanaz a kép több szerepben is előfordulhat, elég egyszer elmenteni.
+   let windows = hkStateWindows( state ), saved = [], kepek = {};
+   for ( let k of Object.keys( windows ).filter( k => windows[k] ) )
+   {
+      let n = saved.findIndex( e => e.win === windows[k] );
+      if ( n < 0 )
+      {
+         let img = windows[k].mainView.image, file = base + "_" + k + ".xisf";
+         let info = { fajl: file, szelesseg: img.width, magassag: img.height, csatornak: img.numberOfChannels, median: hkMeasure( img ).med, ujjlenyomat: hkSignature( img ) };
+         hkSaveWindow( windows[k], file );
+         n = saved.push( { win: windows[k], key: k, info: info } ) - 1;
+      }
+      kepek[k] = n;
+   }
+   let forras = {};
+   for ( let k in sources )
+      if ( sources[k] )
+         forras[k] = { id: sources[k].mainView.id, filePath: sources[k].filePath ? String( sources[k].filePath ) : "", megoldas: !!sources[k].hasAstrometricSolution };
+   let data = {
+      program: HK_TITLE, verzio: HK_VERSION, mikor: now.text,
+      lepes: hkSteps[i].nev.hu, lepesNev: hkFreeze( hkSteps[i].nev ), szam: i + 1,
+      baseId: baseId, forras: forras, kepek: kepek, fajlok: saved.map( e => e.info ),
+      linear: !!state.linear, adatok: hkStateData( state ), szurok: HK.szurok || null, rgbKalibral: !!HK.rgbKalibral,
+      log: state.log.map( hkFreeze ),
+      rec: state.rec.map( e => ( { nev: hkFreeze( e.nev ), v: hkFreeze( e.v ), leiras: hkFreeze( e.leiras ), javaslat: hkFreeze( e.javaslat ),
+                                   jegyzet: hkFreeze( e.jegyzet ), meres: e.meres ? hkInBoth( e.meres ) : null } ) )
+   };
+   // Csak ASCII-karakterek, így a fájl kódolása nem számít.
+   let text = JSON.stringify( data, null, 1 ).replace( /[^\x00-\x7e]/g, c => "\\u" + ( "000" + c.charCodeAt( 0 ).toString( 16 ) ).slice( -4 ) );
+   hkWriteText( path, text.split( "\n" ) );
+   if ( JSON.stringify( hkLoadPaused( path ) ) !== JSON.stringify( data ) )
+      throw new Error( L( "Az állapotfájlt nem sikerült visszaolvasni: %1", "The state file could not be read back: %1", path ) );
+   if ( !hkRememberPaused( hkPausedList().concat( [ path ] ) ) )
+      throw new Error( L( "Nem sikerült megjegyezni a félbehagyott kidolgozást.", "The paused processing could not be registered." ) );
+
+   for ( let e of saved )
+      hkShow( e.win, baseId + L( "_felbehagyott", "_paused" ) + hkRole( e.key ) );
+   let main = windows[hkMainKey( windows )];
+   main.bringToFront();
+   console.noteln( "<end><cbr>* " + L( "Elmentve: %1", "Saved: %1", path ) );
+   let others = saved.filter( e => e.win !== main ).map( e => e.win.mainView.id );
+   ( new MessageBox( "<p>" + L( "A kidolgozás a(z) %1. lépésnél áll: <b>%2</b>.", "Processing is paused at step %1: <b>%2</b>.", i + 1, hkSteps[i].nev ) + "</p><p>" +
+                     L( "Most dolgozhatsz ezen a képen: <b>%1</b>.", "You can now work on this image: <b>%1</b>.", main.mainView.id ) + " " +
+                     ( others.length ? L( "A többi munkaképet is módosíthatod: %1.", "You can also modify the other working images: %1.", others.join( ", " ) ) + " " : "" ) +
+                     L( "Ha kész vagy, indítsd el újra a scriptet, és a módosított képekkel folytatja.", "When you are done, start the script again and it will continue with the modified images." ) + "</p><p>" +
+                     L( "Ne vágd, ne forgasd és ne méretezd át őket.", "Do not crop, rotate or resize them." ) + " " +
+                     ( state.linear ? L( "A képek még lineárisak: ne nyújtsd meg, csak az STF-et használd a megnézésükhöz.", "The images are still linear: do not stretch them, use only the STF to view them." ) + " " : "" ) +
+                     L( "Ha közben bezárod a módosított képet vagy a PixInsightot, előbb mentsd el (Ctrl+S).", "If you close the modified image or PixInsight in the meantime, save it first (Ctrl+S)." ) + "</p>",
+                     HK_TITLE, StdIcon.Information, StdButton.Ok ) ).execute();
+   return true;
+}
+
+function hkLoadPaused( path )
+{
+   return JSON.parse( String( File.readTextFile( path ) ) );
+}
+
+function hkSamePath( a, b )
+{
+   let norm = p => String( p || "" ).replace( /\\/g, "/" ).toLowerCase();
+   return norm( a ) != "" && norm( a ) == norm( b );
+}
+
+// Munkapéldány a félbehagyott képről. Ha a kép meg van nyitva, a nyitott, akár el sem mentett változat számít.
+function hkPausedWindow( data, id )
+{
+   let path = data.fajl, win = ImageWindow.windows.find( w => hkSamePath( w.filePath, path ) ), opened = false;
+   if ( !win )
+   {
+      if ( !File.exists( path ) )
+         throw new Error( L( "Nem találom ezt a képet: %1", "Cannot find this image: %1", path ) );
+      win = ImageWindow.open( path )[0];
+      opened = true;
+      if ( !win || win.isNull )
+         throw new Error( L( "Nem sikerült megnyitni ezt a képet: %1", "Could not open this image: %1", path ) );
+   }
+   try
+   {
+      let img = win.mainView.image;
+      if ( img.width != data.szelesseg || img.height != data.magassag )
+         throw new Error( L( "Megváltozott a kép mérete (%1), ezért a többi munkakép már nem illik rá. Vond vissza a vágást vagy az átméretezést, és indítsd újra a scriptet.",
+                             "The size of the image has changed (%1), so the other working images no longer fit it. Undo the crop or resize and start the script again.", win.mainView.id ) );
+      if ( img.numberOfChannels != data.csatornak )
+         throw new Error( L( "Megváltozott a csatornák száma (mono vagy színes): %1", "The number of channels has changed (mono or color): %1", win.mainView.id ) );
+      return hkClone( win, id );
+   }
+   finally
+   {
+      if ( opened )
+         win.forceClose();
+   }
+}
+
+// Megkérdezi, folytassa-e a félbehagyott kidolgozást.
+// null: új kidolgozás; false: kilépés; különben { path, i, baseId, src, state }.
+function hkResume()
+{
+   let list = [];
+   for ( let path of hkPausedList() )
+      try
+      {
+         list.push( { path: path, data: hkLoadPaused( path ) } );
+      }
+      catch ( e )
+      {
+         console.warningln( "** " + path + ": " + e );
+      }
+   if ( list.length == 0 )
+      return null;
+   // Az aktív képhez tartozó, vagy ha nincs ilyen, a legutóbbi.
+   let active = ImageWindow.activeWindow, hit = null;
+   if ( active && !active.isNull )
+      for ( let p of list )
+         if ( p.data.fajlok.some( f => hkSamePath( active.filePath, f.fajl ) ) || Object.values( p.data.forras ).some( f => hkSamePath( active.filePath, f.filePath ) ) )
+            hit = p;
+   let found = hit || list[list.length - 1], data = found.data;
+   let answer = ( new MessageBox( hkBoth( L( "<p>Van egy félbehagyott kidolgozás: <b>%1</b>, %2. lépés: %3 (%4). Folytatod?</p><p>Igen: folytatás a módosított képekkel.<br/>Nem: új kidolgozás, a félbehagyott megmarad.</p>",
+                                             "<p>There is a paused processing: <b>%1</b>, step %2: %3 (%4). Continue it?</p><p>Yes: continue with the modified images.<br/>No: start a new one; the paused one is kept.</p>",
+                                             data.baseId, data.szam, hkThaw( data.lepesNev ), data.mikor ) ),
+                                  HK_TITLE, StdIcon.Question, StdButton.Yes, StdButton.No, StdButton.Cancel ) ).execute();
+   if ( answer == StdButton.No )
+      return null;
+   if ( answer != StdButton.Yes )
+      return false;
+
+   let i = hkSteps.findIndex( s => s.nev.hu == data.lepes );
+   if ( i < 0 )
+      throw new Error( L( "Ebben a verzióban nincs ilyen lépés: %1", "This version has no such step: %1", hkThaw( data.lepesNev ) ) );
+   let windows = data.fajlok.map( ( f, n ) => hkPausedWindow( f, "HK_folytatas" + n ) ), changed = [], stretched = false;
+   windows.forEach( ( win, n ) => {
+      let f = data.fajlok[n], key = Object.keys( data.kepek ).find( k => data.kepek[k] == n );
+      if ( hkSignature( win.mainView.image ) !== f.ujjlenyomat )
+      {
+         changed.push( ( hkRole( key ) || L( "_kep", "_image" ) ).toString().slice( 1 ) );
+         stretched = stretched || data.linear && f.median < 0.10 && hkMeasure( win.mainView.image ).med > 0.10;
+      }
+   } );
+   if ( stretched &&
+        !hkAsk( L( "A félbehagyott kép még lineáris volt, most viszont nyújtottnak látszik. A script később maga is megnyújtja. Folytassam így is?",
+                   "The paused image was still linear, but it now looks stretched. The script will stretch it later itself. Continue anyway?" ) ) )
+      return false;
+   let note = changed.length ? L( "Itt megálltál, és kézzel módosítottál (%1). Ezt a részt a lista nem tudja megismételni.", "You paused here and modified images by hand (%1). This list cannot repeat that part.", changed.join( ", " ) )
+                             : L( "Itt megálltál, a képeket nem módosítottad.", "You paused here and did not modify the images." );
+   console.noteln( "<end><cbr>* " + L( "Folytatás a(z) %1. lépéstől. %2", "Continuing from step %1. %2", i + 1, note ) );
+   let w = {}, sources = {}, lines = m => () => m[hkLang];
+   for ( let k in data.kepek )
+      w[k] = windows[data.kepek[k]];
+   for ( let k in data.forras )
+      sources[k] = { mainView: { id: data.forras[k].id }, filePath: data.forras[k].filePath, hasAstrometricSolution: false, keywords: [] };
+   HK.szurok = data.szurok;
+   HK.rgbKalibral = data.rgbKalibral;
+   let state = hkStateFrom( w, data.adatok );
+   state.linear = data.linear;
+   state.log = data.log.map( hkThaw ).concat( [ note ] );
+   state.rec = data.rec.map( e => ( { nev: hkThaw( e.nev ), v: hkThaw( e.v ), leiras: hkThaw( e.leiras ), javaslat: hkThaw( e.javaslat ),
+                                      jegyzet: hkThaw( e.jegyzet ), meres: e.meres ? lines( e.meres ) : null } ) ).concat( [ { jegyzet: note } ] );
+   return { path: found.path, i: i, baseId: data.baseId, src: hkSourceFrom( sources, i == 0 ? data.forras : {} ), state: state };
+}
+
+// A félbehagyott kidolgozás, ha a felhasználó folytatni akarja; null: új kidolgozás; false: kilépés.
+function hkTryResume()
+{
+   let back = false;
+   try
+   {
+      back = hkResume();
+   }
+   catch ( e )
+   {
+      hkError( L( "<p>A félbehagyott kidolgozást nem sikerült folytatni:</p><p>%1</p>", "<p>The paused processing could not be continued:</p><p>%1</p>", e ) );
+   }
+   if ( back === false )
+      for ( let w of hkWindows.slice() )
+         hkClose( w );
+   return back;
+}
+
+// Megállás a főciklusból. Igaz, ha sikerült, és a script kiléphet.
+function hkTryPause( state, i, src, baseId, back )
+{
+   try
+   {
+      if ( !hkPause( state, i, src, baseId ) )
+         return false;
+      hkForget( back );   // a korábbi megállás helyére ez lép
+      return true;
+   }
+   catch ( e )
+   {
+      console.criticalln( "<end><cbr>*** " + e );
+      hkError( L( "<p>Nem sikerült elmenteni a félbehagyott kidolgozást:</p><p>%1</p><p>A script ugyanennél a lépésnél folytatja.</p>",
+                  "<p>The paused processing could not be saved:</p><p>%1</p><p>The script continues with the same step.</p>", e ) );
+      return false;
+   }
+}
+
+function hkForget( back )
+{
+   if ( back )
+      hkRememberPaused( hkPausedList().filter( p => p != back.path ) );
+}
+
+// ---------------------------------------------------------------------------
 // VEZÉRLÉS
 // ---------------------------------------------------------------------------
 
@@ -1330,7 +2202,7 @@ function hkDiscard( candidate, keep )
 
 function hkCompute( step, variant, state, source )
 {
-   let result = { win: hkClone( source, "HK_munka" ), stars: state.stars, stretch: state.stretch, dualband: state.dualband, dust: state.dust };
+   let result = { win: hkClone( source, "HK_munka" ), stars: state.stars, stretch: state.stretch, dualband: state.dualband, late: state.late, dust: state.dust };
    try
    {
       variant.run( result.win, state, result );
@@ -1343,24 +2215,172 @@ function hkCompute( step, variant, state, source )
    return result;
 }
 
-function hkPreviewSource( state, M )
+// Az a kivágat, amelyiken a sötét háttér és a fényes köd is rajta van.
+function hkMixedCell( M, w, h )
 {
-   let img = state.win.mainView.image;
+   let N = M.N, best = -1, at = { x: 0.5, y: 0.5 };
+   w = Math.min( 1, w );
+   h = Math.min( 1, h );
+   for ( let y = 0; y < N; ++y )
+      for ( let x = 0; x < N; ++x )
+      {
+         let cx = Math.min( 1 - w/2, Math.max( w/2, ( x + 0.5 )/N ) ), cy = Math.min( 1 - h/2, Math.max( h/2, ( y + 0.5 )/N ) );
+         let v = M.grid.filter( ( g, i ) => Math.abs( ( i % N + 0.5 )/N - cx ) <= w/2 && Math.abs( ( Math.floor( i/N ) + 0.5 )/N - cy ) <= h/2 );
+         let range = v.length ? Math.max.apply( null, v ) - Math.min.apply( null, v ) : 0;
+         if ( range > best )
+         {
+            best = range;
+            at = { x: cx, y: cy };
+         }
+      }
+   return at;
+}
+
+// A kivágat téglalapja képpontokban; c a közepe a kép arányában (0-1), a széleknél beljebb tolva.
+function hkAreaRect( img, c )
+{
    let w = Math.min( HK.probaSzelesseg, img.width ), h = Math.min( HK.probaMagassag, img.height );
-   let c = hkBrightestCell( M );
-   let x = Math.round( Math.min( img.width - w,  Math.max( 0, c.x*img.width - w/2 ) ) );
-   let y = Math.round( Math.min( img.height - h, Math.max( 0, c.y*img.height - h/2 ) ) );
+   return { x: Math.round( Math.min( img.width - w,  Math.max( 0, c.x*img.width - w/2 ) ) ),
+            y: Math.round( Math.min( img.height - h, Math.max( 0, c.y*img.height - h/2 ) ) ), w: w, h: h };
+}
+
+// A script által ajánlott hely: a kép fényes része, vagy ahol háttér és köd is van (mixed).
+function hkAutoArea( img, step )
+{
+   let M = hkMeasure( img );
+   return step.mixed ? hkMixedCell( M, HK.probaSzelesseg/img.width, HK.probaMagassag/img.height ) : hkBrightestCell( M );
+}
+
+function hkPreviewSource( state, area )
+{
+   let img = state.win.mainView.image, r = hkAreaRect( img, area );
    let win = hkClone( state.win, "HK_kivagat" );
-   hkCrop( win, x, y, img.width - w - x, img.height - h - y );
+   hkCrop( win, r.x, r.y, img.width - r.w - r.x, img.height - r.h - r.y );
    return win;
+}
+
+// A teljes kép kerettel; kattintásra vagy húzásra a keret odaugrik.
+class HKAreaPanel extends HKPanel
+{
+   constructor( parent, bitmap, area )
+   {
+      super( parent, bitmap, { zoom: 0, cx: 0.5, cy: 0.5, refresh: () => {} } );
+      this.area = area;
+      this.setScaledMinSize( 700, 480 );
+      let move = ( x, y ) => {
+         let g = this.geometry(), limit = v => Math.min( 1, Math.max( 0, v ) );
+         this.area = { x: limit( ( x - g.x )/g.w ), y: limit( ( y - g.y )/g.h ) };
+         this.update();
+      };
+      this.onMouseWheel = () => {};
+      this.onMousePress = ( x, y ) => {
+         this.drag = true;
+         move( x, y );
+      };
+      this.onMouseMove = ( x, y ) => {
+         if ( this.drag )
+            move( x, y );
+      };
+      this.onMouseRelease = () => {
+         this.drag = false;
+      };
+      this.overlay = ( g, q ) => {
+         let r = hkAreaRect( this.bitmap, this.area );
+         g.pen = new Pen( 0xffffc000, 2 );
+         let x0 = Math.round( q.x + r.x*q.s ), x1 = Math.round( q.x + ( r.x + r.w )*q.s );
+         let y0 = Math.round( q.y + r.y*q.s ), y1 = Math.round( q.y + ( r.y + r.h )*q.s );
+         g.drawLine( x0, y0, x1, y0 );
+         g.drawLine( x1, y0, x1, y1 );
+         g.drawLine( x1, y1, x0, y1 );
+         g.drawLine( x0, y1, x0, y0 );
+      };
+   }
+}
+
+class HKAreaDialog extends Dialog
+{
+   constructor( i, bitmap, auto, area, canBack )
+   {
+      super();
+      this.choice = { action: "cancel" };
+      this.userResizable = true;
+      this.windowTitle = HK_TITLE + " " + HK_VERSION + " - " + ( i + 1 ) + "/" + hkSteps.length + ". " + hkSteps[i].nev;
+
+      this.head = new Label( this );
+      this.head.useRichText = true;
+      this.head.wordWrapping = true;
+      this.head.text = String( L( "<p><b>%1/%2. lépés: %3 - melyik részen próbáljam ki?</b><br/>Ez a lépés lassú, ezért a változatok először csak a keretben lévő részen készülnek el. Kattints a képen arra a részre, amelyik érdekel, aztán indítsd a számolást.</p>",
+                                  "<p><b>Step %1 of %2: %3 - which part should be used for the preview?</b><br/>This step is slow, so the variants are first computed only inside the frame. Click the part of the image you are interested in, then start.</p>",
+                                  i + 1, hkSteps.length, hkSteps[i].nev ) );
+
+      this.panel = new HKAreaPanel( this, bitmap, area || auto );
+
+      let buttons = new HorizontalSizer;
+      buttons.spacing = 8;
+      let add = ( text, enabled, f ) => {
+         let b = new PushButton( this );
+         b.text = String( text );
+         b.enabled = enabled;
+         b.onClick = f;
+         buttons.add( b );
+         return b;
+      };
+      let finish = action => () => {
+         this.choice = { action: action, area: this.panel.area };
+         this.ok();
+      };
+      add( L( "Vissza az előző lépéshez", "Back to previous step" ), canBack, finish( "back" ) );
+      add( L( "Lépés kihagyása", "Skip this step" ), !hkSteps[i].required, finish( "skip" ) );
+      add( L( "Ajánlott hely", "Suggested area" ), true, () => {
+         this.panel.area = auto;
+         this.panel.update();
+      } );
+      buttons.addStretch();
+      add( L( "Megállás, később folytatom", "Pause, continue later" ), true, finish( "pause" ) );
+      this.startButton = add( L( "Változatok számolása", "Compute the variants" ), true, finish( "start" ) );
+      this.startButton.defaultButton = true;
+      add( L( "Mégsem", "Cancel" ), true, () => this.cancel() );
+
+      this.sizer = new VerticalSizer;
+      this.sizer.margin = 8;
+      this.sizer.spacing = 8;
+      this.sizer.add( this.head );
+      this.sizer.add( this.panel, 100 );
+      this.sizer.add( buttons );
+      this.adjustToContents();
+   }
+}
+
+// Még a számolás előtt megkérdezi, a kép melyik része érdekel.
+function hkPickArea( i, state, canBack, area )
+{
+   let step = hkSteps[i], win = state.win;
+   let auto = hkAutoArea( state.win.mainView.image, step ), bitmap = hkRender( win, state.linear ), dialog;
+   try
+   {
+      do
+      {
+         dialog = new HKAreaDialog( i, bitmap, auto, area, canBack );
+         dialog.execute();
+         area = dialog.panel.area;
+         dialog.panel.dropCache();
+      }
+      while ( dialog.choice.action == "cancel" && !hkConfirmQuit() );
+   }
+   finally
+   {
+      bitmap.clear();
+   }
+   return dialog.choice;
 }
 
 function hkApplicable( step, state )
 {
-   return !step.needsStars || state.stars != null;
+   return ( !step.needsStars || state.stars != null ) && ( !step.when || step.when( state ) );
 }
 
-function hkRunStep( i, state, canBack )
+// area: a kivágat közepe a kép arányában; csak a kivágaton próbáló lépéseknél kell.
+function hkRunStep( i, state, canBack, area )
 {
    let step = hkSteps[i];
    console.show();
@@ -1368,15 +2388,16 @@ function hkRunStep( i, state, canBack )
    console.flush();
    CoreApplication.processEvents();
 
+   let started = Date.now(), before = Object.assign( {}, hkTime );
    let M = hkMeasure( state.win.mainView.image );
    let variants = step.variants( state );
-   let suggestion = null, usable = [];
+   let suggestion = null, figures = null, usable = [];
 
    let source = state.win, results = [], bitmaps = [], choice, picked = null;
    try
    {
       if ( step.crop )
-         source = hkPreviewSource( state, M );
+         source = hkPreviewSource( state, area );
       // Közös megjelenítési nyújtás, hogy a változatok összehasonlíthatók legyenek.
       let shared = ( state.linear && !step.ownStretch ) ? hkStretchParams( M, 0.20 ) : null;
       for ( let v of variants )
@@ -1402,12 +2423,19 @@ function hkRunStep( i, state, canBack )
       }
 
       variants = usable;
-      suggestion = step.suggest( M, state, variants );
+      suggestion = step.suggest( M, state, variants, results );
       suggestion.index = Math.min( suggestion.index, variants.length - 1 );
+      figures = hkPrintFigures( () => step.adat ? hkFigures( step.adat, variants.map( v => v.nev ), [ { cim: "", images: results.map( r => r.win.mainView.image ) } ],
+                                                                 { M: M, image: state.win.mainView.image, base: state.win.mainView.image } ) : null );
+
+      // Mire ment el az idő? Ebből látszik, ha egy lépés lassú.
+      let sec = ms => ( ms/1000 ).toFixed( 1 ), all = Date.now() - started, run = hkTime.run - before.run, meas = hkTime.measure - before.measure, copy = hkTime.copy - before.copy;
+      console.noteln( "<end><cbr>* " + L( "Idő: %1 s (folyamatok: %2 s, mérések: %3 s, képmásolás: %5 s, egyéb: %4 s)", "Time: %1 s (processes: %2 s, measurements: %3 s, copying images: %5 s, other: %4 s)",
+                                          sec( all ), sec( run ), sec( meas ), sec( Math.max( 0, all - run - meas - copy ) ), sec( copy ) ) );
 
       let next = null;
       for ( let j = i + 1; j < hkSteps.length && next == null; ++j )
-         if ( !hkSteps[j].needsStars || results[suggestion.index].stars != null )
+         if ( hkApplicable( hkSteps[j], results[suggestion.index] ) )
             next = hkSteps[j].nev;
 
       let dialog;
@@ -1454,13 +2482,16 @@ function hkRunStep( i, state, canBack )
       stars: picked.stars,
       stretch: picked.stretch,
       dualband: picked.dualband,
+      late: picked.late,
       dust: picked.dust,
       linear: state.linear && !step.stretches,
       starless: step.needsStars ? state.win : null,
       starsBack: !!step.needsStars,
       log: state.log.concat( [ choice.index == suggestion.index
                                ? L( "%1: %2 (javasolt)", "%1: %2 (recommended)", step.nev, variants[choice.index].nev )
-                               : L( "%1: %2", "%1: %2", step.nev, variants[choice.index].nev ) ] )
+                               : L( "%1: %2", "%1: %2", step.nev, variants[choice.index].nev ) ] ),
+      rec: state.rec.concat( [ { nev: step.nev, v: variants[choice.index].nev, leiras: variants[choice.index].leiras, meres: figures,
+                                 javaslat: choice.index == suggestion.index ? null : variants[suggestion.index].nev } ] )
    } };
 }
 
@@ -1477,7 +2508,104 @@ function hkShow( win, id )
       win.zoomToFit();
 }
 
-function hkFinish( state, baseId )
+// A választások szöveges naplója, hogy később megismételhető legyen a feldolgozás.
+function hkReport( state, src, result )
+{
+   let two = n => ( n < 10 ? "0" : "" ) + n, d = new Date;
+   let t = [ HK_TITLE + " " + HK_VERSION, HK_LINK, "",
+             L( "Dátum: %1", "Date: %1", d.getFullYear() + "-" + two( d.getMonth() + 1 ) + "-" + two( d.getDate() ) + " " + two( d.getHours() ) + ":" + two( d.getMinutes() ) ),
+             L( "Kész kép: %1", "Result: %1", result ), L( "Felhasznált kép: %1", "Image used: %1", src.mainView.id + ( src.filePath ? "  (" + String( src.filePath ).replace( /^.*[\/\\]/, "" ) + ")" : "" ) ) ];
+   t.push( "", L( "Választások (a * jelnél mást választottál, mint a javaslat):", "Choices (* marks where you chose something other than the recommendation):" ) );
+   let count = 0;
+   state.rec.forEach( e => {
+      if ( e.jegyzet )
+         return t.push( "  -- " + e.jegyzet );
+      ++count;
+      let n = ( count < 10 ? " " : "" ) + count + ". ";
+      if ( e.v == null )
+         return t.push( "  " + n + e.nev + ": " + L( "kihagyva", "skipped" ) );
+      t.push( ( e.javaslat == null ? "  " : "* " ) + n + e.nev + ": " + e.v + ( e.javaslat == null ? "" : "  [" + L( "javaslat: %1", "recommended: %1", e.javaslat ) + "]" ) );
+      if ( e.leiras && String( e.leiras ) != "" )
+         t.push( "        " + e.leiras );
+      if ( e.meres )
+         for ( let line of e.meres() )
+            t.push( "          " + line );
+   } );
+   return t.map( String );
+}
+
+// UTF-8 szövegfájl. A kiírás után a méretből látszik, jó kódolással ment-e ki; ha nem, bájtonként írja újra.
+function hkWriteText( path, lines )
+{
+   let bytes = unescape( encodeURIComponent( lines.join( "\n" ) + "\n" ) );
+   let write = list => {
+      let f = new File;
+      f.createForWriting( path );
+      try
+      {
+         for ( let s of list )
+            f.outTextLn( s );
+      }
+      finally
+      {
+         f.close();
+      }
+   };
+   write( lines );
+   let size = -1;
+   try
+   {
+      size = new FileInfo( path ).size;
+   }
+   catch ( e )
+   {
+      // nem ellenőrizhető
+   }
+   // A sorvég rendszerenként egy vagy két bájt.
+   if ( size > 0 && size != bytes.length && size != bytes.length + lines.length )
+      write( bytes.replace( /\n$/, "" ).split( "\n" ) );
+}
+
+// Az eredeti kép mappájába menti a naplót; ha ott nem lehet, megkérdezi, hová kerüljön. A fájl útvonala, vagy null.
+function hkSaveReport( lines, src, baseId )
+{
+   let two = n => ( n < 10 ? "0" : "" ) + n, d = new Date;
+   let name = baseId + L( "_valasztasok_", "_choices_" ) + d.getFullYear() + two( d.getMonth() + 1 ) + two( d.getDate() ) + "_" + two( d.getHours() ) + two( d.getMinutes() ) + two( d.getSeconds() ) + ".txt";
+   let file = src.filePath;
+   if ( file )
+      try
+      {
+         let dir = File.extractDrive( file ) + File.extractDirectory( file );
+         let path = dir + ( /[\/\\]$/.test( dir ) ? "" : "/" ) + name;
+         hkWriteText( path, lines );
+         return path;
+      }
+      catch ( e )
+      {
+         console.warningln( "** " + e );
+      }
+   try
+   {
+      let s = new SaveFileDialog;
+      s.caption = String( L( "Hová mentsem a választásaid listáját?", "Where should the list of your choices be saved?" ) );
+      s.filters = [ [ String( L( "Szövegfájl", "Text file" ) ), "*.txt" ] ];
+      s.initialPath = name;
+      if ( s.execute() )
+      {
+         hkWriteText( s.filePath, lines );
+         return s.filePath;
+      }
+   }
+   catch ( e )
+   {
+      console.warningln( "** " + e );
+   }
+   return null;
+}
+
+// A kész képek sem asztrometriai megoldást, sem FITS-kulcsszavakat nem kapnak: ezek visszaírása a végén
+// lefagyaszthatja a PixInsightot. Az asztrometriát az ImageSolver bármikor pótolja.
+function hkFinish( state, baseId, src )
 {
    console.show();
    console.noteln( "<end><cbr><br>* " + L( "Kész. A választásaid:", "Done. Your choices:" ) );
@@ -1495,6 +2623,11 @@ function hkFinish( state, baseId )
       hkShow( state.stars, baseId + L( "_csillagok", "_stars" ) );
    hkShow( state.win, baseId + L( "_kidolgozott", "_processed" ) );
    state.win.bringToFront();
+   let report = hkSaveReport( hkReport( state, src, state.win.mainView.id ), src, baseId );
+   if ( report )
+      console.noteln( "<end><cbr>* " + L( "A választásaid ide kerültek: %1", "Your choices were saved to: %1", report ) );
+   extra += "<p>" + ( report ? L( "A választásaid listája: %1", "List of your choices: %1", report )
+                             : L( "A választásaid listája nem készült el, de a konzolon olvasható.", "The list of your choices was not saved, but you can read it in the console." ) ) + "</p>";
    ( new MessageBox( "<p>" + L( "Elkészült: <b>%1</b>", "Finished: <b>%1</b>", state.win.mainView.id ) + "</p>" + extra +
                      "<p>" + L( "Még nincs elmentve; a File menüben mentheted. Az eredeti kép változatlan.", "It is not saved yet; save it from the File menu. The original image is unchanged." ) + "</p>",
                      HK_TITLE, StdIcon.Information, StdButton.Ok ) ).execute();
@@ -1534,11 +2667,9 @@ function hkConfirmQuit()
    return hkAsk( L( "Biztosan kilépsz? Az eddigi választásaid elvesznek, az eredeti kép változatlan marad.", "Do you really want to quit? Your choices so far will be lost; the original image stays unchanged." ) );
 }
 
-function hkMain()
+// Az ellenőrzések. A feldolgozandó kép, vagy semmi, ha nem lehet elkezdeni.
+function hkChooseSource()
 {
-   CoreApplication.ensureMinimumVersion( 1, 9, 4 );
-   hkLoadLanguage();
-
    let src = ImageWindow.activeWindow;
    if ( !src || src.isNull )
       return hkError( L( "Nincs megnyitott kép. Nyisd meg a színes mastert, és indítsd újra a scriptet.", "No image is open. Open the color master and start the script again." ) );
@@ -1564,13 +2695,30 @@ function hkMain()
         !hkAsk( L( "Ez a kép már nyújtottnak látszik, a script viszont lineáris képre készült. Folytassam így is?", "This image already looks stretched, but the script is made for linear images. Continue anyway?" ) ) )
       return;
 
-   let baseId = src.mainView.id;
+   return src;
+}
+
+function hkMain()
+{
+   CoreApplication.ensureMinimumVersion( 1, 9, 4 );
+   hkLoadLanguage();
+
+   let back = hkTryResume();
+   if ( back === false )
+      return;
+   let src = back ? back.src : hkChooseSource();
+   if ( !src )
+      return;
+
+   let baseId = back ? back.baseId : src.mainView.id;
+   if ( !back )
+      hkOriginal = src;
    let history = [];   // { i, state } - ide lehet visszalépni
    try
    {
-      let state = { win: hkClone( src, "HK_munka" ), stars: null, stretch: null, dualband: hkIsDualband( src ), dust: false,
-                    linear: true, log: [], starless: null, starsBack: false };
-      let i = 0;
+      let state = back ? back.state : { win: hkClone( src, "HK_munka" ), stars: null, stretch: null, dualband: hkIsDualband( src ), dust: false,
+                    linear: true, log: [], rec: [], starless: null, starsBack: false };
+      let i = back ? back.i : 0, area = null;   // a kiválasztott hely a következő ilyen lépésnél is megmarad
       while ( i < hkSteps.length )
       {
          if ( !hkApplicable( hkSteps[i], state ) )
@@ -1581,7 +2729,11 @@ function hkMain()
          let r;
          try
          {
-            r = hkRunStep( i, state, history.length > 0 );
+            r = hkSteps[i].crop ? hkPickArea( i, state, history.length > 0, area ) : null;
+            if ( r && r.area )
+               area = r.area;
+            if ( !r || r.action == "start" )
+               r = hkRunStep( i, state, history.length > 0, area );
          }
          catch ( e )
          {
@@ -1594,6 +2746,8 @@ function hkMain()
             r = { action: "skip" };
          }
 
+         if ( r.action == "area" )
+            continue;   // ugyanez a lépés újra, másik hellyel
          if ( r.action == "next" )
          {
             history.push( { i: i, state: state } );
@@ -1603,7 +2757,8 @@ function hkMain()
          else if ( r.action == "skip" )
          {
             history.push( { i: i, state: state } );
-            state = Object.assign( {}, state, { log: state.log.concat( [ L( "%1: kihagyva", "%1: skipped", hkSteps[i].nev ) ] ) } );
+            state = Object.assign( {}, state, { log: state.log.concat( [ L( "%1: kihagyva", "%1: skipped", hkSteps[i].nev ) ] ),
+                                                rec: state.rec.concat( [ { nev: hkSteps[i].nev, v: null } ] ) } );
             ++i;
          }
          else if ( r.action == "back" )
@@ -1615,10 +2770,16 @@ function hkMain()
          }
          else if ( r.action == "stop" )
             break;
+         else if ( r.action == "pause" )
+         {
+            if ( hkTryPause( state, i, src, baseId, back ) )
+               return;
+         }
          else   // Mégsem, vagy bezárt ablak; a kérdésre már igennel felelt
             return;
       }
-      hkFinish( state, baseId );
+      hkFinish( state, baseId, src );
+      hkForget( back );
    }
    catch ( e )
    {

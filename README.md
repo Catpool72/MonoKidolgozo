@@ -1,4 +1,4 @@
-# Guided Processing – Mono, OSC, Multichannel
+# Guided Processing – Mono, OSC, LRGB, Multichannel
 
 **[Magyar](#magyar) | [English](#english)**
 
@@ -12,12 +12,13 @@ PixInsight scriptek, amelyek lépésről lépésre végigvezetnek egy kép kidol
 
 - **Guided Mono Processing**: mono képekhez (H-alfa, OIII, SII, luminancia vagy más szűrő)
 - **Guided OSC Processing**: színes kamera (OSC) képeihez, szélessávú vagy kétsávos szűrővel
+- **Guided LRGB Processing** (új): L, R, G és B szűrős mono képekhez
 - **Guided Multichannel Processing**: több keskenysávú szűrő képeihez: H-alfa + SII + OIII, H-alfa + OIII vagy H-alfa + SII, ha van, RGB csillagokkal
 - **Guided Star Recombination**: kis kiegészítő, amely egy csillagtalan kész képre teszi vissza az RGB csillagokat
 
 Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket javasolja, és leírja, miért. Te választasz, a script megy tovább.
 
-> **Tesztváltozat.** Valódi képen a mono scriptet eddig egy H-alfa Sh2-114 felvételen (254/1200 Newton, ASI1600MM), az OSC scriptet három ködfelvételen, köztük az IC 1795-ön és az M42-n, a többcsatornás scriptet hét célponton (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 és NGC 7822) próbáltuk. Az eredeti képhez a scriptek nem nyúlnak.
+> **Tesztváltozat.** Valódi képen a mono scriptet eddig két H-alfa felvételen (Sh2-114 és NGC 7822; 254/1200 Newton, ASI1600MM), az OSC scriptet három ködfelvételen, köztük az IC 1795-ön és az M42-n, a többcsatornás scriptet hét célponton (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 és NGC 7822) próbáltuk. Az LRGB script valódi képen még nem futott, csak szimulált képeken; a megállás és folytatás eddig a mono scriptben van valódi képen kipróbálva. Az eredeti képhez a scriptek nem nyúlnak.
 
 ### Ami kell hozzá
 
@@ -25,7 +26,8 @@ Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket
 - BlurXTerminator, NoiseXTerminator és StarXTerminator
 - egy lineáris (még nem nyújtott) master: mono, illetve az OSC scripthez debayerezett színes
 - a többcsatornás scripthez legalább két lineáris, egymásra regisztrált, azonos méretű mono master: H-alfa, és mellé SII vagy OIII
-- az OSC script SPCC-kalibrációjához asztrometriai megoldás a képen (ImageSolver) és telepített Gaia DR3/SP adatbázis. Ezek nélkül egyszerűbb színkalibrációval fut.
+- az LRGB scripthez egymásra regisztrált, azonos méretű R, G és B master, vagy egy összerakott lineáris RGB kép; az L nem kötelező
+- az OSC és az LRGB script SPCC-kalibrációjához asztrometriai megoldás a képen (ImageSolver) és telepített Gaia DR3/SP adatbázis. Ezek nélkül egyszerűbb színkalibrációval fut.
 
 ### Telepítés PixInsightból (ajánlott)
 
@@ -42,11 +44,11 @@ A tároló nincs aláírva, ezért a PixInsight letöltés előtt figyelmeztet. 
 
 ### Használat telepítés nélkül
 
-Töltsd le a kívánt fájlt (Download raw file): [GuidedMonoProcessing.js](GuidedMonoProcessing.js), [GuidedOSCProcessing.js](GuidedOSCProcessing.js), [GuidedMultichannelProcessing.js](GuidedMultichannelProcessing.js) vagy [GuidedStarRecombination.js](GuidedStarRecombination.js), majd indítsd a **Script > Execute Script File** ponttal.
+Töltsd le a kívánt fájlt (Download raw file): [GuidedMonoProcessing.js](GuidedMonoProcessing.js), [GuidedOSCProcessing.js](GuidedOSCProcessing.js), [GuidedLRGBProcessing.js](GuidedLRGBProcessing.js), [GuidedMultichannelProcessing.js](GuidedMultichannelProcessing.js) vagy [GuidedStarRecombination.js](GuidedStarRecombination.js), majd indítsd a **Script > Execute Script File** ponttal.
 
 ### Használat
 
-Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scriptet. A többcsatornás script az elején megkérdezi, melyik kép melyik szűrővel készült. A nyelvet az ablak jobb felső sarkában válthatod (**HU / EN**), a script megjegyzi a választásodat. A végén mentsd el a kész képet, mert a script nem menti.
+Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scriptet. A többcsatornás és az LRGB script az elején megkérdezi, melyik kép melyik szűrővel készült. A nyelvet az ablak jobb felső sarkában válthatod (**HU / EN**), a script megjegyzi a választásodat. A végén mentsd el a kész képet, mert a script nem menti.
 
 ### A mono script lépései
 
@@ -55,15 +57,16 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 | 1 | Szélek levágása | Crop |
 | 2 | Élesítés | BlurXTerminator |
 | 3 | Csillagok leválasztása | StarXTerminator, PixelMath |
-| 4 | Háttér kiegyenlítése | GradientCorrection |
-| 5 | Zajszűrés | NoiseXTerminator |
-| 6 | Nyújtás | HistogramTransformation, szükség esetén CurvesTransformation |
-| 7 | Fényes részek visszahúzása | CurvesTransformation vagy HDRMultiscaleTransform |
-| 8 | Porfelhők kiemelése | CurvesTransformation |
-| 9 | Helyi kontraszt | LocalHistogramEqualization |
-| 10 | Végső kontraszt | CurvesTransformation |
-| 11 | Utolsó zajszűrés | NoiseXTerminator |
-| 12 | Csillagok visszatétele | HistogramTransformation, PixelMath |
+| 4 | Köd élesítése (csak ha a 2. lépésben a „Csak csillagjavítás” volt a választás) | BlurXTerminator |
+| 5 | Háttér kiegyenlítése | GradientCorrection |
+| 6 | Zajszűrés | NoiseXTerminator |
+| 7 | Nyújtás | HistogramTransformation, szükség esetén CurvesTransformation |
+| 8 | Fényes részek visszahúzása | CurvesTransformation vagy HDRMultiscaleTransform |
+| 9 | Porfelhők kiemelése | CurvesTransformation |
+| 10 | Helyi kontraszt | LocalHistogramEqualization |
+| 11 | Végső kontraszt | CurvesTransformation |
+| 12 | Utolsó zajszűrés | NoiseXTerminator |
+| 13 | Csillagok visszatétele | HistogramTransformation, PixelMath |
 
 ### Az OSC script lépései
 
@@ -78,18 +81,49 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 | 3 | Szélek levágása | Crop |
 | 4 | Élesítés | BlurXTerminator |
 | 5 | Csillagok leválasztása | StarXTerminator, PixelMath |
-| 6 | Háttér kiegyenlítése | GradientCorrection |
-| 7 | Zajszűrés | NoiseXTerminator |
-| 8 | Nyújtás | HistogramTransformation, szükség esetén CurvesTransformation |
-| 9 | Fényes részek visszahúzása | CurvesTransformation vagy HDRMultiscaleTransform |
-| 10 | Porfelhők kiemelése | CurvesTransformation |
-| 11 | Helyi kontraszt | LocalHistogramEqualization |
-| 12 | Végső kontraszt | CurvesTransformation |
-| 13 | Telítettség | CurvesTransformation |
-| 14 | Utolsó zajszűrés | NoiseXTerminator |
-| 15 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
+| 6 | Köd élesítése (csak ha a 4. lépésben a „Csak csillagjavítás” volt a választás) | BlurXTerminator |
+| 7 | Háttér kiegyenlítése | GradientCorrection |
+| 8 | Zajszűrés | NoiseXTerminator |
+| 9 | Nyújtás | HistogramTransformation, szükség esetén CurvesTransformation |
+| 10 | Fényes részek visszahúzása | CurvesTransformation vagy HDRMultiscaleTransform |
+| 11 | Porfelhők kiemelése | CurvesTransformation |
+| 12 | Helyi kontraszt | LocalHistogramEqualization |
+| 13 | Végső kontraszt | CurvesTransformation |
+| 14 | Telítettség | CurvesTransformation |
+| 15 | Utolsó zajszűrés | NoiseXTerminator |
+| 16 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
 
 **Színkalibráció:** az SPCC szélessávú és kétsávos (H-alfa + OIII) módban is lefut, és a script azt javasolja, amelyik jobban illik a csillagokhoz. Ha a kép asztrometriai megoldása hibás, az SPCC eredményét elveti, és az ImageSolver újrafuttatását kéri. A szélessávú mód Sony színes szenzorral számol; más szenzorhoz a fájl elején a `spccSzurok` sort kell átírni.
+
+### Az LRGB script lépései
+
+A részletet az L adja (nélküle az R, a G és a B átlaga), a színt a kalibrált és együtt nyújtott R, G és B. A csillagok az RGB képből, a saját színükkel kerülnek vissza.
+
+| # | Lépés | PixInsight-folyamat |
+|---|---|---|
+| 1 | Színkalibráció | SpectrophotometricColorCalibration vagy ColorCalibration |
+| 2 | Szélek levágása | Crop |
+| 3 | Élesítés | BlurXTerminator |
+| 4 | Csillagok leválasztása | StarXTerminator, PixelMath |
+| 5 | Köd élesítése (csak ha a 3. lépésben a „Csak csillagjavítás” volt a választás) | BlurXTerminator |
+| 6 | Háttér: L | GradientCorrection |
+| 7 | Háttér: szín | GradientCorrection |
+| 8 | Zajszűrés | NoiseXTerminator |
+| 9 | Nyújtás | HistogramTransformation, szükség esetén CurvesTransformation |
+| 10 | Fényes részek visszahúzása | CurvesTransformation vagy HDRMultiscaleTransform |
+| 11 | Helyi kontraszt | LocalHistogramEqualization |
+| 12 | Végső kontraszt | CurvesTransformation |
+| 13 | Porfelhők | CurvesTransformation |
+| 14 | Színátmenet kiegyenlítése | GradientCorrection |
+| 15 | Zöld elszíneződés | SCNR |
+| 16 | Por és háttér színe | ColorSaturation vagy CurvesTransformation |
+| 17 | Színek elmosása | Convolution |
+| 18 | Egyesítés és telítettség | LRGBCombination, CurvesTransformation |
+| 19 | Utolsó zajszűrés | NoiseXTerminator |
+| 20 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
+| 21 | Csillagok színe | CurvesTransformation, PixelMath |
+
+**Szűrők:** az SPCC a kezdőablakban kiválasztott szűrőkészlet görbéivel számol, ezek a PixInsight saját szűrő-adatbázisából jönnek. A script az utolsó választást megjegyzi. A kamera érzékenységét az „Ideal QE curve” görbével veszi figyelembe; ez a fájl elején, a `qe` sorban írható át. Az SPCC-hez legalább az egyik képen legyen asztrometriai megoldás.
 
 ### A többcsatornás script lépései
 
@@ -139,9 +173,7 @@ A részletet egy éles mono kép adja (többnyire a H-alfa), a színt a kissé e
 
 **Paletták:** három csatornával SHO, Foraxx, HSO és HOO; H-alfa + OIII képből HOO és dinamikus HOO; H-alfa + SII képből vörös köd, meleg vörös köd, HSS és SHH. A **Saját keverés...** gombbal százalékban is megadhatod, melyik csatornából mennyi kerüljön a vörösbe, a zöldbe és a kékbe.
 
-**Választások listája:** a végén a script a H-alfa kép mappájába egy szövegfájlt ment, benne minden lépéssel, a választásoddal és a javaslattól való eltérésekkel.
-
-**Asztrometria:** a többcsatornás script és a Guided Star Recombination kész képei nem kapják meg az eredeti kép asztrometriai megoldását és FITS-kulcsszavait, mert a visszaírásuk nagyon lassú lehet, vagy lefagyaszthatja a PixInsightot. Ha kell az asztrometria, futtasd le a kész képen az ImageSolvert; az objektum nevét és a fókusztávolságot ilyenkor neked kell megadnod.
+**Asztrometria:** egyik script kész képei sem kapják meg az eredeti kép asztrometriai megoldását és FITS-kulcsszavait, mert a visszaírásuk nagyon lassú lehet, vagy lefagyaszthatja a PixInsightot. Ha kell az asztrometria, futtasd le a kész képen az ImageSolvert; az objektum nevét és a fókusztávolságot ilyenkor neked kell megadnod.
 
 **Háttér:** ha a köd az egész képet kitölti, a script nem tudja biztosan megkülönböztetni a háttértől. Ezeknél a lépéseknél a saját szemednek higgy.
 
@@ -149,9 +181,19 @@ A részletet egy éles mono kép adja (többnyire a H-alfa), a színt a kissé e
 
 ### Mindegyik scripthez
 
-Bármikor visszaléphetsz, és a nyújtáson (a többcsatornásnál a részletkép, a paletta és az egyesítés lépésén is) kívül bármelyik lépést kihagyhatod. A képeket görgővel nagyíthatod, húzással mozgathatod, és mindegyik együtt mozog.
+Bármikor visszaléphetsz, és a nyújtáson (a többcsatornásnál a részletkép, a paletta és az egyesítés, az LRGB-nél az egyesítés lépésén is) kívül bármelyik lépést kihagyhatod. A képeket görgővel nagyíthatod, húzással mozgathatod, és mindegyik együtt mozog.
 
-Az élesítés és a zajszűrés változatai egy kivágaton készülnek, a kiválasztott a teljes képen fut le. A többcsatornás script előtte megkérdezi, a kép melyik részén próbálja ki a változatokat: kattints oda, ami érdekel. A **Súgó** gomb erre az oldalra vezet. Az értékeket a fájlok elején, a BEÁLLÍTÁSOK résznél írhatod át.
+Az élesítés és a zajszűrés változatai egy kivágaton készülnek, a kiválasztott a teljes képen fut le. A script előtte megkérdezi, a kép melyik részén próbálja ki a változatokat: kattints oda, ami érdekel. A **Másik részlet** gombbal később is válthatsz.
+
+**Nagyon fényes csillag:** ha van ilyen a képen, a script az élesítésnél a „Csak csillagjavítást” ajánlja, a ködöt pedig a csillagok leválasztása után külön élesíti. Így kisebb az esélye, hogy a csillag helyén gyűrű marad.
+
+**Mérések:** a legtöbb lépésnél a konzolra kerülnek az ajánlás alapjául szolgáló számok, például a sarkok fényessége, a maradék szemcse vagy a majdnem fekete rész aránya. Ezek segítenek dönteni, de a képet a te szemed látja.
+
+**Választások listája:** a végén a script az eredeti kép mappájába egy szövegfájlt ment, benne minden lépéssel, a választásoddal, a mérésekkel és a javaslattól való eltérésekkel.
+
+**Megállás, később folytatom** (a Guided Star Recombination kivételével): bármelyik lépésnél megállhatsz, például hogy kézzel retusálj, vagy másnap folytasd. A script az aktuális lépés előtti állapotot menti az eredeti kép mappájába, és nyitva hagyja a munkaképeket. Ezeken azt csinálsz, amit szeretnél, csak ne vágd, ne forgasd és ne méretezd át őket. A következő indításkor a script megkérdezi, folytassa-e, és a módosított képekkel megy tovább. A listában jelzi, hol módosítottál kézzel. A „Csillagok színe” lépésnél nem lehet megállni; ott lépj vissza egyet.
+
+A **Súgó** gomb erre az oldalra vezet. Az értékeket a fájlok elején, a BEÁLLÍTÁSOK résznél írhatod át.
 
 ### Hibajelzés
 
@@ -178,12 +220,13 @@ PixInsight scripts that guide you step by step through processing an image:
 
 - **Guided Mono Processing**: for mono images (H-alpha, OIII, SII, luminance or any other filter)
 - **Guided OSC Processing**: for one-shot-color (OSC) images, broadband or dual-band
+- **Guided LRGB Processing** (new): for mono images taken with L, R, G and B filters
 - **Guided Multichannel Processing**: for several narrowband filters: H-alpha + SII + OIII, H-alpha + OIII or H-alpha + SII, with optional RGB stars
 - **Guided Star Recombination**: a small helper that puts RGB stars back onto a finished starless image
 
 At each step it shows 2–5 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
 
-> **Test version.** On real data, the mono script has so far been tried on an H-alpha image of Sh2-114 (10" f/4.7 Newtonian, ASI1600MM) the OSC script on three nebula images, including IC 1795 and M42, and the multichannel script on seven targets (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 and NGC 7822). The scripts never modify your original image.
+> **Test version.** On real data, the mono script has so far been tried on two H-alpha images (Sh2-114 and NGC 7822; 10" f/4.7 Newtonian, ASI1600MM), the OSC script on three nebula images, including IC 1795 and M42, and the multichannel script on seven targets (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 and NGC 7822). The LRGB script has not been run on real data yet, only on simulated images; pausing and continuing has so far been tried on real data in the mono script only. The scripts never modify your original image.
 
 ### Requirements
 
@@ -191,7 +234,8 @@ At each step it shows 2–5 variants side by side, marks the one it recommends a
 - BlurXTerminator, NoiseXTerminator and StarXTerminator
 - a linear (unstretched) master: mono, or debayered color for the OSC script
 - for the multichannel script, at least two linear, registered mono masters of the same size: H-alpha plus SII or OIII
-- for SPCC in the OSC script, an astrometric solution (ImageSolver) and an installed Gaia DR3/SP database. Without them it falls back to a simpler color calibration.
+- for the LRGB script, registered R, G and B masters of the same size, or a combined linear RGB image; L is optional
+- for SPCC in the OSC and LRGB scripts, an astrometric solution (ImageSolver) and an installed Gaia DR3/SP database. Without them it falls back to a simpler color calibration.
 
 ### Installing from PixInsight (recommended)
 
@@ -208,11 +252,11 @@ The repository is unsigned, so PixInsight shows a warning before downloading. Th
 
 ### Running without installing
 
-Download [GuidedMonoProcessing.js](GuidedMonoProcessing.js), [GuidedOSCProcessing.js](GuidedOSCProcessing.js), [GuidedMultichannelProcessing.js](GuidedMultichannelProcessing.js) or [GuidedStarRecombination.js](GuidedStarRecombination.js) (Download raw file) and run it with **Script > Execute Script File**.
+Download [GuidedMonoProcessing.js](GuidedMonoProcessing.js), [GuidedOSCProcessing.js](GuidedOSCProcessing.js), [GuidedLRGBProcessing.js](GuidedLRGBProcessing.js), [GuidedMultichannelProcessing.js](GuidedMultichannelProcessing.js) or [GuidedStarRecombination.js](GuidedStarRecombination.js) (Download raw file) and run it with **Script > Execute Script File**.
 
 ### Using it
 
-Open the linear master, make it the active image and start the script. The multichannel script first asks which image was taken with which filter. It starts in Hungarian: click **EN** in the top right corner of the window to switch to English. The script remembers your choice.
+Open the linear master, make it the active image and start the script. The multichannel and LRGB scripts first ask which image was taken with which filter. It starts in Hungarian: click **EN** in the top right corner of the window to switch to English. The script remembers your choice.
 
 Save the finished image at the end, because the script does not save it.
 
@@ -223,15 +267,16 @@ Save the finished image at the end, because the script does not save it.
 | 1 | Crop edges | Crop |
 | 2 | Sharpening | BlurXTerminator |
 | 3 | Star removal | StarXTerminator, PixelMath |
-| 4 | Gradient removal | GradientCorrection |
-| 5 | Noise reduction | NoiseXTerminator |
-| 6 | Stretch | HistogramTransformation, CurvesTransformation if needed |
-| 7 | Highlight compression | CurvesTransformation or HDRMultiscaleTransform |
-| 8 | Dust and faint detail | CurvesTransformation |
-| 9 | Local contrast | LocalHistogramEqualization |
-| 10 | Final contrast | CurvesTransformation |
-| 11 | Final noise reduction | NoiseXTerminator |
-| 12 | Star recombination | HistogramTransformation, PixelMath |
+| 4 | Nebula sharpening (only if “Star correction only” was chosen in step 2) | BlurXTerminator |
+| 5 | Gradient removal | GradientCorrection |
+| 6 | Noise reduction | NoiseXTerminator |
+| 7 | Stretch | HistogramTransformation, CurvesTransformation if needed |
+| 8 | Highlight compression | CurvesTransformation or HDRMultiscaleTransform |
+| 9 | Dust and faint detail | CurvesTransformation |
+| 10 | Local contrast | LocalHistogramEqualization |
+| 11 | Final contrast | CurvesTransformation |
+| 12 | Final noise reduction | NoiseXTerminator |
+| 13 | Star recombination | HistogramTransformation, PixelMath |
 
 ### Steps of the OSC script
 
@@ -246,18 +291,49 @@ Save the finished image at the end, because the script does not save it.
 | 3 | Crop edges | Crop |
 | 4 | Sharpening | BlurXTerminator |
 | 5 | Star removal | StarXTerminator, PixelMath |
-| 6 | Gradient removal | GradientCorrection |
-| 7 | Noise reduction | NoiseXTerminator |
-| 8 | Stretch | HistogramTransformation, CurvesTransformation if needed |
-| 9 | Highlight compression | CurvesTransformation or HDRMultiscaleTransform |
-| 10 | Dust and faint detail | CurvesTransformation |
-| 11 | Local contrast | LocalHistogramEqualization |
-| 12 | Final contrast | CurvesTransformation |
-| 13 | Saturation | CurvesTransformation |
-| 14 | Final noise reduction | NoiseXTerminator |
-| 15 | Star recombination | HistogramTransformation, SCNR, PixelMath |
+| 6 | Nebula sharpening (only if “Star correction only” was chosen in step 4) | BlurXTerminator |
+| 7 | Gradient removal | GradientCorrection |
+| 8 | Noise reduction | NoiseXTerminator |
+| 9 | Stretch | HistogramTransformation, CurvesTransformation if needed |
+| 10 | Highlight compression | CurvesTransformation or HDRMultiscaleTransform |
+| 11 | Dust and faint detail | CurvesTransformation |
+| 12 | Local contrast | LocalHistogramEqualization |
+| 13 | Final contrast | CurvesTransformation |
+| 14 | Saturation | CurvesTransformation |
+| 15 | Final noise reduction | NoiseXTerminator |
+| 16 | Star recombination | HistogramTransformation, SCNR, PixelMath |
 
 **Color calibration:** SPCC runs in both broadband and dual-band (H-alpha + OIII) mode, and the script recommends the one that fits the stars better. If the astrometric solution of the image is wrong, it rejects the SPCC result and asks you to run ImageSolver again. Broadband mode assumes a Sony color sensor; for other sensors, edit the `spccSzurok` line at the top of the file.
+
+### Steps of the LRGB script
+
+L provides the detail (without it, the average of R, G and B), and R, G and B, calibrated and stretched together, provide the color. The stars come back from the RGB image in their own colors.
+
+| # | Step | PixInsight process |
+|---|---|---|
+| 1 | Color calibration | SpectrophotometricColorCalibration or ColorCalibration |
+| 2 | Crop edges | Crop |
+| 3 | Sharpening | BlurXTerminator |
+| 4 | Star removal | StarXTerminator, PixelMath |
+| 5 | Nebula sharpening (only if “Star correction only” was chosen in step 3) | BlurXTerminator |
+| 6 | Background: L | GradientCorrection |
+| 7 | Background: color | GradientCorrection |
+| 8 | Noise reduction | NoiseXTerminator |
+| 9 | Stretch | HistogramTransformation, CurvesTransformation if needed |
+| 10 | Highlight compression | CurvesTransformation or HDRMultiscaleTransform |
+| 11 | Local contrast | LocalHistogramEqualization |
+| 12 | Final contrast | CurvesTransformation |
+| 13 | Dust clouds | CurvesTransformation |
+| 14 | Color gradient removal | GradientCorrection |
+| 15 | Green cast | SCNR |
+| 16 | Dust and background tone | ColorSaturation or CurvesTransformation |
+| 17 | Color blur | Convolution |
+| 18 | Combination and saturation | LRGBCombination, CurvesTransformation |
+| 19 | Final noise reduction | NoiseXTerminator |
+| 20 | Star recombination | HistogramTransformation, SCNR, PixelMath |
+| 21 | Star color | CurvesTransformation, PixelMath |
+
+**Filters:** SPCC uses the curves of the filter set chosen in the start window, taken from PixInsight's own filter database. The script remembers the last choice. The camera sensitivity is taken as the “Ideal QE curve”; you can change it in the `qe` line at the top of the file. For SPCC, at least one of the images needs an astrometric solution.
 
 ### Steps of the multichannel script
 
@@ -307,9 +383,7 @@ A sharp mono image (usually H-alpha) provides the detail, slightly blurred chann
 
 **Palettes:** SHO, Foraxx, HSO and HOO with three channels; HOO and dynamic HOO from H-alpha + OIII; red nebula, warm red nebula, HSS and SHH from H-alpha + SII. With the **Custom mix...** button you can set how many percent of each channel goes into red, green and blue.
 
-**List of choices:** at the end the script saves a text file in the folder of the H-alpha image, with every step, your choice and where it differed from the recommendation.
-
-**Astrometry:** the finished images of the multichannel script and Guided Star Recombination do not carry over the astrometric solution or the FITS keywords of the original, because writing them back can be very slow or freeze PixInsight. If you need a solution, run ImageSolver on the finished image; you will have to enter the object name and the focal length yourself.
+**Astrometry:** the finished images of the scripts do not carry over the astrometric solution or the FITS keywords of the original, because writing them back can be very slow or freeze PixInsight. If you need a solution, run ImageSolver on the finished image; you will have to enter the object name and the focal length yourself.
 
 **Background:** when the nebula fills the whole frame, the script cannot reliably tell it from the background. Trust your own eyes in these steps.
 
@@ -317,7 +391,17 @@ A sharp mono image (usually H-alpha) provides the detail, slightly blurred chann
 
 ### All scripts
 
-You can go back at any time and skip any step except the stretch (in the multichannel script, also except the detail image, palette and combination steps). Zoom with the mouse wheel and drag to pan; all variants move together. The sharpening and noise reduction variants are computed on a crop, and the one you choose is then applied to the full image. The multichannel script first asks which part of the image to use for the preview: click the area you are interested in. The **Help** button leads to this page.
+You can go back at any time and skip any step except the stretch (in the multichannel script, also except the detail image, palette and combination steps; in the LRGB script, the combination step). Zoom with the mouse wheel and drag to pan; all variants move together. The sharpening and noise reduction variants are computed on a crop, and the one you choose is then applied to the full image. The script first asks which part of the image to use for the preview: click the area you are interested in. You can change it later with the **Another area** button.
+
+**Very bright star:** if there is one in the image, the script recommends “Star correction only” in the sharpening step and sharpens the nebula separately after star removal. This makes it less likely that a ring is left where the star was.
+
+**Measurements:** in most steps the numbers behind the recommendation are printed to the console, such as the brightness of the corners, the remaining grain or the share of almost black areas. They help you decide, but trust your own eyes.
+
+**List of choices:** at the end the script saves a text file in the folder of the original image, with every step, your choice, the measurements and where you differed from the recommendation.
+
+**Pause, continue later** (except in Guided Star Recombination): you can pause at any step, for example to retouch by hand or to continue the next day. The script saves the state before the current step in the folder of the original image and leaves the working images open. Do whatever you like with them, but do not crop, rotate or resize them. The next time you start the script, it asks whether to continue and goes on with the modified images. The list of choices notes where you made changes by hand. You cannot pause at the “Star color” step; go back one step there.
+
+The **Help** button leads to this page.
 
 ### Reporting problems
 
