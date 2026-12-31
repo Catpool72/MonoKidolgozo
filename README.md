@@ -188,9 +188,12 @@ A részletet egy éles mono kép adja (többnyire a H-alfa), a színt a kissé e
 | 20 | Por és háttér színe | ColorSaturation vagy CurvesTransformation |
 | 21 | Színek elmosása | Convolution |
 | 22 | Egyesítés és telítettség | LRGBCombination, CurvesTransformation |
-| 23 | Utolsó zajszűrés | NoiseXTerminator |
-| 24 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
-| 25 | Csillagok színe | CurvesTransformation, PixelMath |
+| 23 | Háttér színe maszkkal | Convolution, CurvesTransformation, PixelMath |
+| 24 | Utolsó zajszűrés | NoiseXTerminator |
+| 25 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
+| 26 | Csillagok színe | CurvesTransformation, PixelMath |
+
+**Háttér színe maszkkal:** a script a részletkép fényességéből maszkot készít, amely a célpontot védi, és csak a háttér színességét csökkenti. Kis célpontnál hasznos, például planetáris ködnél. A script a változatlant ajánlja, ha a köd kitölti a képet, ha halvány derengés van a célpont körül, vagy ha a „Por és háttér színe” lépésben sötétkék hátteret választottál, mert azt kiszürkítené.
 
 **Paletták:** három csatornával SHO, Foraxx, HSO és HOO; H-alfa + OIII képből HOO és dinamikus HOO; H-alfa + SII képből vörös köd, meleg vörös köd, HSS és SHH. A **Saját keverés...** gombbal százalékban is megadhatod, melyik csatornából mennyi kerüljön a vörösbe, a zöldbe és a kékbe.
 
@@ -421,9 +424,12 @@ A sharp mono image (usually H-alpha) provides the detail, slightly blurred chann
 | 20 | Dust and background tone | ColorSaturation or CurvesTransformation |
 | 21 | Color blur | Convolution |
 | 22 | Combination and saturation | LRGBCombination, CurvesTransformation |
-| 23 | Final noise reduction | NoiseXTerminator |
-| 24 | Star recombination | HistogramTransformation, SCNR, PixelMath |
-| 25 | Star color | CurvesTransformation, PixelMath |
+| 23 | Background color with a mask | Convolution, CurvesTransformation, PixelMath |
+| 24 | Final noise reduction | NoiseXTerminator |
+| 25 | Star recombination | HistogramTransformation, SCNR, PixelMath |
+| 26 | Star color | CurvesTransformation, PixelMath |
+
+**Background color with a mask:** the script makes a mask from the brightness of the detail image. It protects the target, and only the background loses color. It is useful for small targets such as planetary nebulae. The script recommends leaving the image unchanged if the nebula fills the frame, if there is a faint glow around the target, or if you chose the navy background in the “Dust and background tone” step, because the mask would turn it gray.
 
 **Palettes:** SHO, Foraxx, HSO and HOO with three channels; HOO and dynamic HOO from H-alpha + OIII; red nebula, warm red nebula, HSS and SHH from H-alpha + SII. With the **Custom mix...** button you can set how many percent of each channel goes into red, green and blue.
 

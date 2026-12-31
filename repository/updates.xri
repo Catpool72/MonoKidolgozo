@@ -29,8 +29,8 @@
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
-      <package fileName="202612311453-GuidedMultichannelProcessing.zip" sha1="51ebcc01cc1147e16af271d08c5b03d2b26e8563" type="script" releaseDate="202612311453">
-         <title>Guided Multichannel Processing 1.25</title>
+      <package fileName="202612312103-GuidedMultichannelProcessing.zip" sha1="244268655a0bb22ee7280955efedb511cfcbc3a2" type="script" releaseDate="202612312103">
+         <title>Guided Multichannel Processing 1.26</title>
          <description>
             <p>Guided step-by-step processing of linear narrowband masters (H-alpha, SII, OIII), with optional RGB stars. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
