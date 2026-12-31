@@ -23,7 +23,7 @@
 #feature-info  Guided step-by-step processing of linear mono LRGB masters with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided LRGB Processing";
-var HK_VERSION = "1.6";
+var HK_VERSION = "1.7";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -131,6 +131,8 @@ var HK = {
    hattertelites: [ 0.50, 0.25, 0.05 ],   // háttér maszkkal: ennyi részére csökken a háttér színessége
    maszk:    [ 1.5, 5 ],             // a maszk a háttérzaj ennyiszeresénél kezdődik, illetve teljes
    maszkSimit: [ 5, 10 ],            // a maszk elmosása (StdDev) a küszöb előtt és után
+   lilamaszk: [ 0.08, 0.20 ],        // lila kivétele: a háttérnél ennyivel fényesebb rész már kezd védett lenni, illetve teljesen az
+   lilahatar: [ 0.008, 0.01 ],       // ekkora zöldhiánytól lilás egy mező, és a kép ekkora részétől zavaró
    hatterfolt: 0.004,                // ekkora színeltéréstől zavaró a háttér foltossága
    targyszin: 0.05,                  // legalább ennyire legyen színes a köd vagy a galaxis
    csillagtelites: 0.40,             // legalább ennyire legyenek színesek a csillagok
@@ -485,11 +487,23 @@ function hkBlackBorder( image )
 // NYÚJTÁS
 // ---------------------------------------------------------------------------
 
+// A háttér szintje csatornánként: a kép sötétebb mezőinek mediánja. A teljes kép mediánja nem jó mérce, mert ha
+// egy színes köd kitölti a kép nagy részét, akkor a köd számítana semlegesnek, és a háttér kapna ellenkező színt.
+function hkBackColor( M )
+{
+   if ( M.grids.length < 3 )
+      return M.channels;
+   let sum = M.grids[0].map( ( q, i ) => q + M.grids[1][i] + M.grids[2][i] ), sorted = hkSort( sum.slice() );
+   let low = hkQuantile( sorted, 0.03 ), high = hkQuantile( sorted, 0.25 );
+   return M.grids.map( g => hkQuantile( hkSort( g.filter( ( q, i ) => sum[i] >= low && sum[i] <= high ) ), 0.5 ) );
+}
+
 // A három csatorna ugyanazt a középtónust kapja, így a színek aránya megmarad;
 // a feketepont csatornánként úgy tolódik el, hogy a háttér semleges legyen.
 function hkNeutral( M, c0, m )
 {
-   return { c0: M.channels.map( c => Math.min( 0.99, Math.max( 0, c0 + c - M.med ) ) ),
+   let back = hkBackColor( M ), mean = back.reduce( ( a, v ) => a + v, 0 )/back.length;
+   return { c0: back.map( c => Math.min( 0.99, Math.max( 0, c0 + c - mean ) ) ),
             m: Math.min( 0.5, Math.max( 1.0e-6, m ) ) };
 }
 
@@ -1889,6 +1903,7 @@ hkGradientStep( "C", L( "Háttér: szín", "Background: color" ) ),
            P.R = curve( d[0], 1 - HK.hatterszin[0] );
            P.B = curve( d[2], 1 + HK.hatterszin[1] );
            hkExecute( P, win );
+           work.m.kekhatter = true;
         } }
    ],
    suggest: () => ( { index: 0, miert: L( "az LRGB kép színei kalibráltak, ezért nem kell eltolni őket. Poros ködnél vagy galaxisnál a „Barna por, kék háttér” is szép lehet", "the colors of an LRGB image are calibrated, so there is no need to shift them. For dusty nebulae or galaxies, “Brown dust, blue background” can also look good" ) } )
@@ -1946,6 +1961,29 @@ hkGradientStep( "C", L( "Háttér: szín", "Background: color" ) ),
       : hkSaturationChoice( state.m.eros ? 0 : 1, results.map( w => w.F.mainView.image ) )
 },
 {
+   nev: L( "Lila elszíneződés", "Purple cast" ),
+   mit: L( "Kiveszi a lilás derengést, amely ott marad, ahol a zöld csatorna gyengébb (Invert, SCNR, Invert). A galaxisok rózsaszín hidrogénes csomói ugyanilyen színűek, ezért a „Csak a halvány részekről” egy fényességmaszkkal megvédi őket. Halvány rózsaszín ködnél hagyd ki.",
+           "Removes the purplish glow left where the green channel is weaker (Invert, SCNR, Invert). The pink hydrogen regions of galaxies have the same color, so “Faint parts only” protects them with a brightness mask. Skip it for faint pink nebulae." ),
+   needs: [ "F", "L" ],
+   measure: [],
+   meres: variants => {
+      let a = variants.map( v => v.lila );
+      if ( a.some( c => !c ) )
+         return null;
+      return () => hkTable( [ L( "lilás halvány rész", "purplish faint area" ), L( "rózsaszín csomók", "pink regions" ) ],
+                            variants.map( ( v, i ) => [ ( i + 1 ) + ". " + v.nev, ( 100*a[i].halvany ).toFixed( 1 ) + "%", a[0].csomok > 0 ? ( 100*a[i].csomok/a[0].csomok ).toFixed( 0 ) + "%" : "-" ] ) );
+   },
+   show: hkShowF,
+   variants: () => [
+      Object.assign( hkUnchanged(), { run: function( work ) { this.lila = hkTakePurple( work, 0 ); } } ),
+      { nev: L( "Csak a halvány részekről", "Faint parts only" ), leiras: L( "A rózsaszín csomók megmaradnak.", "The pink regions stay." ), run: function( work ) { this.lila = hkTakePurple( work, 1 ); } },
+      { nev: L( "Mindenhonnan", "Everywhere" ), leiras: L( "A rózsaszín csomók is kifehérednek.", "The pink regions turn white too." ), run: function( work ) { this.lila = hkTakePurple( work, 2 ); } }
+   ],
+   suggest: ( M, state, variants ) => variants[0].lila.halvany < HK.lilahatar[1]
+      ? { index: 0, miert: L( "a halvány részeken alig van lilás elszíneződés", "there is hardly any purple cast in the faint parts" ) }
+      : { index: 1, miert: L( "a halvány részeken a kép %1%-a lilás, és ez a fényes, rózsaszín csomókhoz nem nyúl", "%1% of the image is purplish in the faint parts, and this leaves the bright pink regions alone", ( 100*variants[0].lila.halvany ).toFixed( 0 ) ) }
+},
+{
    nev: L( "Háttér színe maszkkal", "Background color with a mask" ),
    mit: L( "Egy maszk védi a ködöt vagy a galaxist, és csak a háttér színessége csökken, így eltűnnek a színfoltjai. A maszk a részletképből készül. A csillagokat nem érinti, ha külön képen vannak. Ha a célpont körül valódi, halvány köd vagy por van, válassz enyhébbet.",
            "A mask protects the nebula or galaxy, and only the background loses color, so its color patches disappear. The mask is made from the detail image. Stars are not affected if they are in a separate image. If there is real faint nebulosity or dust around the target, choose a milder one." ),
@@ -1965,7 +2003,9 @@ hkGradientStep( "C", L( "Háttér: szín", "Background: color" ) ),
          leiras: L( "A háttér színének %1%-a marad.", "Keeps %1% of the background color.", ( 100*y ).toFixed( 0 ) ),
          run: function( work ) { this.szinek = hkMaskedBackground( work, y ); }
       } ) ) ),
-   suggest: ( M, state, variants ) => hkFilled( hkMeasure( state.w.L.mainView.image ) ) > HK.kitolt
+   suggest: ( M, state, variants ) => state.m.kekhatter
+      ? { index: 0, miert: L( "korábban sötétkék hátteret választottál, ez pedig kiszürkítené", "you chose a navy background earlier, and this would turn it gray" ) }
+      : hkFilled( hkMeasure( state.w.L.mainView.image ) ) > HK.kitolt
       ? { index: 0, miert: L( "a célpont a kép nagy részét kitölti, így alig van valódi háttér, és a halvány részek színe veszne el", "the target fills much of the frame, so there is hardly any real background, and faint parts would lose their color" ) }
       : variants[0].szinek.hatter < HK.hatterfolt
       ? { index: 0, miert: L( "a háttér színe egyenletes, nincs mit kivenni", "the background color is even, so there is nothing to remove" ) }
@@ -2201,6 +2241,80 @@ function hkMaskColors( image, mask )
       total += v.reduce( ( a, b ) => a + ( b - mean )*( b - mean ), 0 )/Math.max( 1, v.length );
    }
    return { hatter: Math.sqrt( total ), targy: n ? sum/n : 0 };
+}
+
+// Maszk, amely csak a fényes részeket védi: a galaxis karjait, magját és a hidrogénes csomókat.
+function hkBrightMask( Lum )
+{
+   let K = hkClone( Lum, "HK_maszk" );
+   try
+   {
+      hkBlur( K, HK.maszkSimit[0] );
+      let low = hkMeasure( K.mainView.image ).med + HK.lilamaszk[0], range = HK.lilamaszk[1] - HK.lilamaszk[0];
+      hkPixelMath( K, "min(1, max(0, (" + K.mainView.id + " - " + low.toFixed( 6 ) + ")/" + range.toFixed( 6 ) + "))" );
+      hkBlur( K, HK.maszkSimit[0] );
+      return K;
+   }
+   catch ( e )
+   {
+      hkClose( K );
+      throw e;
+   }
+}
+
+// A lila kivétele az F képről. mode: 0 = csak mérés, 1 = csak a halvány részekről, 2 = mindenhonnan.
+// A visszaadott érték: { halvany: a lilás mezők aránya a halvány részeken, csomok: a fényes részek rózsaszínje }.
+function hkTakePurple( work, mode )
+{
+   let mask = hkBrightMask( work.w.L ), clean = null;
+   try
+   {
+      if ( mode == 2 )
+         hkRemovePurple( work.edit( "F" ), HK.csillaglila );
+      else if ( mode == 1 )
+      {
+         clean = hkClone( work.w.F, "HK_lilatlan" );
+         hkRemovePurple( clean, HK.csillaglila );
+         let F = work.edit( "F" ), m = mask.mainView.id + "[0]";
+         hkPixelMath( F, F.mainView.id + "*" + m + " + " + clean.mainView.id + "*(1 - " + m + ")" );
+      }
+      return hkPurpleParts( work.w.F.mainView.image, mask.mainView.image );
+   }
+   finally
+   {
+      hkClose( clean );
+      hkClose( mask );
+   }
+}
+
+function hkPurpleParts( image, mask )
+{
+   image = hkReader( image );
+   mask = hkReader( mask );
+   let W = image.width, H = image.height, G = 32, step = Math.max( 1, Math.floor( Math.sqrt( W*H/250000 ) ) ), tiles = [], pink = 0, n = 0;
+   for ( let i = 0; i < G*G; ++i )
+      tiles.push( [ [], [], [] ] );
+   for ( let y = 0; y < H; y += step )
+      for ( let x = 0; x < W; x += step )
+      {
+         let v = [ 0, 1, 2 ].map( k => image.sample( x, y, k ) );
+         if ( mask.sample( x, y, 0 ) >= 0.5 )
+         {
+            ++n;
+            pink += Math.max( 0, Math.min( v[0], v[2] ) - v[1] );
+         }
+         else
+            for ( let k = 0; k < 3; ++k )
+               tiles[ Math.floor( y*G/H )*G + Math.floor( x*G/W ) ][k].push( v[k] );
+      }
+   // Csak az számít lilának, amelyikben a vörös és a kék nagyjából egyforma; a vörös köd rózsaszínje nem az.
+   let purple = tiles.filter( t => {
+      if ( t[0].length < 20 )
+         return false;
+      let c = t.map( q => hkQuantile( hkSort( q ), 0.5 ) ), p = Math.min( c[0], c[2] ) - c[1];
+      return p > HK.lilahatar[0] && Math.abs( c[0] - c[2] ) < 1.5*p;
+   } );
+   return { halvany: purple.length/( G*G ), csomok: n ? pink/n : 0 };
 }
 
 // A lila a zöld kiegészítő színe: az invertált képen az SCNR a lilát veszi ki.

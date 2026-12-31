@@ -21,8 +21,8 @@
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
-      <package fileName="202612311746-GuidedLRGBProcessing.zip" sha1="43c0852ee9668a7437b88aa44beb7db7377b8398" type="script" releaseDate="202612311746">
-         <title>Guided LRGB Processing 1.6</title>
+      <package fileName="202612312037-GuidedLRGBProcessing.zip" sha1="55b54788ee3d69d8bfc5fc759dade67c292f4b37" type="script" releaseDate="202612312037">
+         <title>Guided LRGB Processing 1.7</title>
          <description>
             <p>Guided step-by-step processing of linear mono LRGB masters with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>

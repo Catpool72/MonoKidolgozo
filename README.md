@@ -130,12 +130,17 @@ A részletet az L adja (nélküle az R, a G és a B átlaga), a színt a kalibr�
 | 16 | Por és háttér színe | ColorSaturation vagy CurvesTransformation |
 | 17 | Színek elmosása | Convolution |
 | 18 | Egyesítés és telítettség | LRGBCombination, CurvesTransformation |
-| 19 | Háttér színe maszkkal | Convolution, CurvesTransformation, PixelMath |
-| 20 | Utolsó zajszűrés | NoiseXTerminator |
-| 21 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
-| 22 | Csillagok színe | Invert, SCNR, CurvesTransformation, PixelMath |
+| 19 | Lila elszíneződés | Convolution, Invert, SCNR, PixelMath |
+| 20 | Háttér színe maszkkal | Convolution, CurvesTransformation, PixelMath |
+| 21 | Utolsó zajszűrés | NoiseXTerminator |
+| 22 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
+| 23 | Csillagok színe | Invert, SCNR, CurvesTransformation, PixelMath |
 
 **Szűrők:** az SPCC a kezdőablakban kiválasztott szűrőkészlet görbéivel számol, ezek a PixInsight saját szűrő-adatbázisából jönnek. A script az utolsó választást megjegyzi. A kamera érzékenységét az „Ideal QE curve” görbével veszi figyelembe; ez a fájl elején, a `qe` sorban írható át. Az SPCC-hez legalább az egyik képen legyen asztrometriai megoldás.
+
+**Semleges háttér:** a nyújtás a kép sötét részeihez igazítja a három csatornát, nem a teljes kép közepes fényességéhez. Így akkor sem lesz színes a háttér, ha egy kék vagy vörös köd a kép nagy részét kitölti.
+
+**Lila elszíneződés:** ahol a zöld csatorna gyengébb (például flathiba miatt), ott a halvány részeken lilás derengés maradhat. A „Csak a halvány részekről” ezt kiveszi, a galaxisok fényes, rózsaszín hidrogénes csomóit pedig egy fényességmaszkkal megvédi. Halvány rózsaszín ködnél hagyd ki ezt a lépést, mert ott ez a szín valódi lehet.
 
 **Háttér színe maszkkal:** a script a részletkép fényességéből maszkot készít, amely a galaxist vagy a ködöt védi, és csak a háttér színességét csökkenti. Így eltűnnek a háttér színfoltjai, a célpont színe pedig megmarad. A leválasztott csillagokat nem érinti. Ha a célpont kitölti a képet, a script a változatlant ajánlja; ha valódi, halvány por van körülötte, válassz enyhébbet.
 
@@ -358,12 +363,17 @@ L provides the detail (without it, the average of R, G and B), and R, G and B, c
 | 16 | Dust and background tone | ColorSaturation or CurvesTransformation |
 | 17 | Color blur | Convolution |
 | 18 | Combination and saturation | LRGBCombination, CurvesTransformation |
-| 19 | Background color with a mask | Convolution, CurvesTransformation, PixelMath |
-| 20 | Final noise reduction | NoiseXTerminator |
-| 21 | Star recombination | HistogramTransformation, SCNR, PixelMath |
-| 22 | Star color | Invert, SCNR, CurvesTransformation, PixelMath |
+| 19 | Purple cast | Convolution, Invert, SCNR, PixelMath |
+| 20 | Background color with a mask | Convolution, CurvesTransformation, PixelMath |
+| 21 | Final noise reduction | NoiseXTerminator |
+| 22 | Star recombination | HistogramTransformation, SCNR, PixelMath |
+| 23 | Star color | Invert, SCNR, CurvesTransformation, PixelMath |
 
 **Filters:** SPCC uses the curves of the filter set chosen in the start window, taken from PixInsight's own filter database. The script remembers the last choice. The camera sensitivity is taken as the “Ideal QE curve”; you can change it in the `qe` line at the top of the file. For SPCC, at least one of the images needs an astrometric solution.
+
+**Neutral background:** the stretch aligns the three channels to the dark parts of the image, not to the median of the whole image. The background stays neutral even if a blue or red nebula fills much of the frame.
+
+**Purple cast:** where the green channel is weaker (for example because of a flat-field error), a purplish glow can remain in the faint parts. “Faint parts only” removes it and protects the bright pink hydrogen regions of galaxies with a brightness mask. Skip this step for faint pink nebulae, where the color may be real.
 
 **Background color with a mask:** the script makes a mask from the brightness of the detail image. It protects the galaxy or nebula, and only the background loses color. The color patches of the background disappear while the target keeps its color. Separated stars are not affected. If the target fills the frame, the script recommends leaving the image unchanged; if there is real faint dust around it, choose a milder variant.
 
