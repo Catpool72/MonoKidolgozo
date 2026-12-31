@@ -22,7 +22,7 @@
 #feature-info  Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided OSC Processing";
-var HK_VERSION = "1.25";
+var HK_VERSION = "1.26";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -134,6 +134,8 @@ var HK = {
    hatterfolt: 0.004,                // ekkora színeltéréstől zavaró a háttér foltossága
    kitolt:   0.35,                   // a célpont ennyi részt tölt ki: alig van valódi háttér
    derenges: 0.16,                   // a kép ekkora részén van halvány átmenet: ez por vagy halvány köd is lehet
+   lilamaszk: [ 0.08, 0.20 ],        // lila kivétele: a háttérnél ennyivel fényesebb rész már kezd védett lenni, illetve teljesen az
+   gyengelila: [ 0.008, 0.03, 0.05, 0.0005 ],   // ekkora zöldhiánytól lilás egy mező; a kép ekkora részétől zavaró; ekkora fényes résztől kell az egész képről kivenni; ekkora rózsaszíntől van mit védeni
    lilacsillag: 0.05,                // a csillagpontok ekkora lilás része alatt az erős csillagszín is jó
    csillaglila: 1.00,                // csillagszínek: a lila kivételének mértéke (SCNR az invertált csillagképen)
    csillagszin: [ 0.62, 0.74 ],      // csillagok telítettsége: a görbe közepe (0,50) ide emelkedik
@@ -1425,29 +1427,54 @@ var hkSteps = [
 },
 {
    nev: L( "Elszíneződés", "Color cast" ),
-   mit: L( "SCNR: kiveszi a nyújtás után előjött zöldes és lilás foltokat, mielőtt a telítés felerősítené őket. Vörös vagy kékeszöld ködnél a köd színét is elvinné.", "SCNR: removes greenish and purplish patches that showed up after the stretch, before saturation makes them stronger. In a red or teal nebula it would also take away the color of the nebula." ),
+   mit: L( "SCNR: kiveszi a zöldes és lilás árnyalatot, mielőtt a telítés felerősítené. A „Lila a halvány részekről” egy fényességmaszkkal megvédi a fényes részeket, például a galaxisok rózsaszín csomóit. Vörös vagy kékeszöld ködnél ez a lépés a köd színét is elvinné.",
+           "SCNR: removes the greenish and purplish tint before saturation makes it stronger. “Purple, faint parts” protects the bright parts with a brightness mask, such as the pink regions of galaxies. In a red or teal nebula this step would also take away the color of the nebula." ),
    meres: ( variants, results ) => {
-      let c = results.map( r => hkCast( hkMeasure( r.win.mainView.image ) ) ), pc = v => ( 100*v ).toFixed( 1 ) + "%";
-      return () => hkTable( [ L( "zöldes", "green" ), L( "lilás", "purple" ) ], variants.map( ( v, i ) => [ ( i + 1 ) + ". " + v.nev, pc( c[i].green ), pc( c[i].purple ) ] ) );
+      let c = results.map( r => hkCast( hkMeasure( r.win.mainView.image ) ) ), a = variants.map( v => v.lila ), pc = v => ( 100*v ).toFixed( 1 ) + "%";
+      if ( a.some( q => !q ) )
+         return null;
+      return () => hkTable( [ L( "zöldes", "green" ), L( "halvány lila", "faint purple" ), L( "fényes lila", "bright purple" ), L( "csomók", "pink" ) ],
+                            variants.map( ( v, i ) => [ ( i + 1 ) + ". " + v.nev, pc( c[i].green ), pc( a[i].halvany ), pc( a[i].fenyes ), a[0].csomok > HK.gyengelila[3] ? ( 100*a[i].csomok/a[0].csomok ).toFixed( 0 ) + "%" : "-" ] ) );
    },
    variants: () => {
       let green = win => hkSCNR( win, HK.elszin[0] ), purple = win => hkRemovePurple( win, HK.elszin[1] );
-      return [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop },
-               { nev: L( "Zöld kivétele", "Remove green" ), leiras: L( "SCNR, mérték: %1", "SCNR, amount: %1", HK.elszin[0].toFixed( 2 ) ), run: green },
-               { nev: L( "Lila kivétele", "Remove purple" ), leiras: L( "SCNR az invertált képen, mérték: %1", "SCNR on the inverted image, amount: %1", HK.elszin[1].toFixed( 2 ) ), run: purple },
-               { nev: L( "Mindkettő", "Both" ), leiras: L( "Zöld és lila is.", "Green and purple as well." ), run: win => {
+      // A maszk mindig a lépés előtti képből készül, így a változatok számai összevethetők.
+      let make = ( nev, leiras, f ) => ( { nev: nev, leiras: leiras, run: function( win ) {
+         let mask = hkBrightMask( win );
+         try
+         {
+            f( win, mask );
+            this.lila = hkWeakPurple( win.mainView.image, mask.mainView.image );
+         }
+         finally
+         {
+            hkClose( mask );
+         }
+      } } );
+      return [ make( L( "Változatlan", "Unchanged" ), L( "Marad a jelenlegi kép.", "Keeps the current image." ), hkNoop ),
+               make( L( "Zöld kivétele", "Remove green" ), L( "SCNR, mérték: %1", "SCNR, amount: %1", HK.elszin[0].toFixed( 2 ) ), green ),
+               make( L( "Lila kivétele", "Remove purple" ), L( "Az egész képről, mérték: %1", "Whole image, amount: %1", HK.elszin[1].toFixed( 2 ) ), purple ),
+               make( L( "Mindkettő", "Both" ), L( "Zöld és lila is.", "Green and purple as well." ), win => {
                   green( win );
                   purple( win );
-               } } ];
+               } ),
+               make( L( "Lila a halvány részekről", "Purple, faint parts" ), L( "A fényes részek maradnak.", "Bright parts stay." ), hkFaintPurple ) ];
    },
-   suggest: ( M, state ) => {
-      let c = hkCast( M ), green = c.green > HK.szinfolt, purple = c.purple > HK.szinfolt;
-      if ( !green && !purple )
-         return { index: 0, miert: L( "nincs számottevő zöldes vagy lilás folt", "there are no significant greenish or purplish patches" ) };
+   suggest: ( M, state, variants ) => {
+      let c = hkCast( M ), a = variants[0].lila, green = c.green > HK.szinfolt, purple = c.purple > HK.szinfolt, weak = a.halvany > HK.gyengelila[1];
+      if ( !green && !purple && !weak )
+         return { index: 0, miert: L( "nincs számottevő zöldes vagy lilás árnyalat", "there is no significant greenish or purplish tint" ) };
       if ( state.dualband || green && c.teal || c.red )
          return { index: 0, miert: L( "vörös vagy kékeszöld köd van a képen, és ez a lépés annak a színét is elvinné. Ha a háttér foltjai zavarnak, nézd meg a többit is", "there is red or teal nebulosity in the image, and this step would take away its color as well. If the patches in the background bother you, look at the others too" ) };
-      return { index: green && purple ? 3 : green ? 1 : 2,
-               miert: L( "a kép %1%-a zöldes, %2%-a lilás, és a telítés ezt tovább erősítené", "%1% of the image is greenish and %2% purplish, and saturation would make this stronger", ( 100*c.green ).toFixed( 0 ), ( 100*c.purple ).toFixed( 0 ) ) };
+      if ( green )
+         return { index: purple ? 3 : 1,
+                  miert: L( "a kép %1%-a zöldes, %2%-a lilás, és a telítés ezt tovább erősítené", "%1% of the image is greenish and %2% purplish, and saturation would make this stronger", ( 100*c.green ).toFixed( 0 ), ( 100*c.purple ).toFixed( 0 ) ) };
+      if ( a.fenyes > HK.gyengelila[2] )
+         return { index: 2, miert: L( "a kép %1%-a a halvány, további %2%-a a fényes részeken lilás, ezért az egész képről érdemes kivenni. Ha galaxist fotóztál, nézd meg az utolsót is", "%1% of the image is purplish in the faint parts and another %2% in the bright parts, so it is worth removing everywhere. For a galaxy, look at the last one too", ( 100*a.halvany ).toFixed( 0 ), ( 100*a.fenyes ).toFixed( 0 ) ) };
+      // Rózsaszín nélkül nincs mit védeni, és a maszk miatt a fényes részek lilásabbak maradnának a halványaknál.
+      if ( a.csomok <= HK.gyengelila[3] )
+         return { index: 2, miert: L( "a halvány részeken a kép %1%-a lilás árnyalatú, és a telítés ezt felerősítené. A fényes részeken nincs rózsaszín, amit védeni kellene, így a kép árnyalata egységes marad", "%1% of the image has a purplish tint in the faint parts, and saturation would make it stronger. There is no pink in the bright parts to protect, and this keeps the hue uniform", ( 100*a.halvany ).toFixed( 0 ) ) };
+      return { index: 4, miert: L( "a halvány részeken a kép %1%-a lilás árnyalatú, és a telítés ezt felerősítené. A fényes részekhez ez nem nyúl", "%1% of the image has a purplish tint in the faint parts, and saturation would make it stronger. This leaves the bright parts alone", ( 100*a.halvany ).toFixed( 0 ) ) };
    }
 },
 {
@@ -1769,6 +1796,77 @@ function hkMaskColors( image, mask )
       total += v.reduce( ( a, b ) => a + ( b - mean )*( b - mean ), 0 )/Math.max( 1, v.length );
    }
    return { hatter: Math.sqrt( total ), targy: n ? sum/n : 0 };
+}
+
+// Maszk, amely csak a fényes részeket védi: a galaxis karjait és magját, a köd fényes részét, a hidrogénes csomókat.
+function hkBrightMask( win )
+{
+   let img = win.mainView.image, c = win.mainView.id, K = new ImageWindow( img.width, img.height, 1, 32, true, false, "HK_maszk" );
+   hkWindows.push( K );
+   try
+   {
+      hkPixelMath( K, img.numberOfChannels < 3 ? c : "(" + c + "[0] + " + c + "[1] + " + c + "[2])/3" );
+      hkBlur( K, HK.maszkSimit[0] );
+      let low = hkMeasure( K.mainView.image ).med + HK.lilamaszk[0], range = HK.lilamaszk[1] - HK.lilamaszk[0];
+      hkPixelMath( K, "min(1, max(0, (" + K.mainView.id + " - " + low.toFixed( 6 ) + ")/" + range.toFixed( 6 ) + "))" );
+      hkBlur( K, HK.maszkSimit[0] );
+      return K;
+   }
+   catch ( e )
+   {
+      hkClose( K );
+      throw e;
+   }
+}
+
+// A lila kivétele a színes képről úgy, hogy a maszk fényes része változatlan marad.
+function hkFaintPurple( win, mask )
+{
+   let clean = hkClone( win, "HK_lilatlan" );
+   try
+   {
+      hkRemovePurple( clean, HK.csillaglila );
+      let m = mask.mainView.id + "[0]";
+      hkPixelMath( win, win.mainView.id + "*" + m + " + " + clean.mainView.id + "*(1 - " + m + ")" );
+   }
+   finally
+   {
+      hkClose( clean );
+   }
+}
+
+// Gyenge lila: hol marad el a zöld a vörös és a kék átlagától? A tiszta kék és a tiszta vörös nem számít.
+// halvany, fenyes: a lilás mezők aránya a maszk szerint halvány, illetve fényes részeken; csomok: a fényes részek lilája.
+function hkWeakPurple( image, mask )
+{
+   image = hkReader( image );
+   mask = hkReader( mask );
+   let W = image.width, H = image.height, G = 32, step = Math.max( 1, Math.floor( Math.sqrt( W*H/250000 ) ) ), faint = [], bright = [], pink = 0, n = 0;
+   for ( let i = 0; i < G*G; ++i )
+   {
+      faint.push( [ [], [], [] ] );
+      bright.push( [ [], [], [] ] );
+   }
+   for ( let y = 0; y < H; y += step )
+      for ( let x = 0; x < W; x += step )
+      {
+         let v = [ 0, 1, 2 ].map( k => image.sample( x, y, k ) ), high = mask.sample( x, y, 0 ) >= 0.5;
+         let t = ( high ? bright : faint )[ Math.floor( y*G/H )*G + Math.floor( x*G/W ) ];
+         for ( let k = 0; k < 3; ++k )
+            t[k].push( v[k] );
+         if ( high )
+         {
+            ++n;
+            pink += Math.max( 0, Math.min( v[0], v[2] ) - v[1] );
+         }
+      }
+   let part = tiles => tiles.filter( t => {
+      if ( t[0].length < 20 )
+         return false;
+      let c = t.map( q => hkQuantile( hkSort( q ), 0.5 ) ), d = ( c[0] + c[2] )/2 - c[1];
+      return d > HK.gyengelila[0] && Math.abs( c[0] - c[2] ) < 3*d;
+   } ).length/( G*G );
+   return { halvany: part( faint ), fenyes: part( bright ), csomok: n ? pink/n : 0 };
 }
 
 // A lila a zöld kiegészítő színe: az invertált képen az SCNR a lilát veszi ki.
@@ -2152,7 +2250,8 @@ class HKDialog extends Dialog
       this.head.wordWrapping = true;
       show( () => this.head.text = "<p><b>" +
          L( "%1/%2. lépés: %3", "Step %1 of %2: %3", info.szam, info.osszes, info.step.nev ) + "</b><br/>" +
-         info.step.mit + "</p><p><b>" +
+         info.step.mit + "</p>" +
+         ( hkStopReason ? "<p><b>" + L( "Miért állt meg itt?", "Why did it stop here?" ) + "</b> " + hkStopReason + "</p>" : "" ) + "<p><b>" +
          L( "Javaslatom: %1</b>, mert %2.", "Recommended: %1</b>, because %2.",
             info.variants[info.suggestion.index].nev, info.suggestion.miert ) + "</p>" );
 
@@ -2864,6 +2963,33 @@ function hkParseRecipe( text )
    return items;
 }
 
+// Miért áll meg a betöltött lista ennél a lépésnél? A lépés ablaka kiírja; null, ha nem a lista miatt állt meg.
+var hkStopReason = null;
+
+function hkStopped( reason )
+{
+   hkStopReason = reason;
+   return null;
+}
+
+function hkEscape( text )
+{
+   return String( text ).replace( /&/g, "&amp;" ).replace( /</g, "&lt;" );
+}
+
+// "Guided Mono Processing" -> "Mono"; ez kerül a lista fájlnevébe.
+function hkShortTitle( title )
+{
+   return title.replace( /^Guided /, "" ).replace( / Processing$/, "" ).replace( / /g, "" );
+}
+
+// Melyik másik scripttel készült a lista? Az első sorában áll. null: ezzel készült, vagy nem derül ki.
+function hkForeignList( text )
+{
+   let m = /^\ufeff?\s*(Guided [A-Za-z ]+?) \d+\.\d+/.exec( hkDecode( String( text ) ) );
+   return m && m[1] != HK_TITLE ? m[1] : null;
+}
+
 // Melyik változat felel meg a betöltött sornak? -1: egyik sem.
 // Ha a számot nem írták át, a név dönt, mert a változatok sorszáma verziónként eltérhet.
 function hkRecipeVariant( item, variants )
@@ -2979,10 +3105,12 @@ class HKStartDialog extends Dialog
    {
       try
       {
-         let items = hkParseRecipe( File.readTextFile( path ) );
+         let text = File.readTextFile( path ), items = hkParseRecipe( text ), other = hkForeignList( text );
          if ( !items.some( e => e.jegyzet === undefined ) )
             throw new Error( L( "Ebben a fájlban nem találok választásokat.", "No choices were found in this file." ) );
-         this.recipe = { fajl: path, elemek: items, meddig: null };
+         if ( !other || hkAsk( L( "<p>Ez a lista nem ezzel a scripttel készült, hanem ezzel: <b>%1</b>.</p><p>Itt csak az azonos nevű lépések futnak le magától, a többinél a script megáll, és te döntesz.</p><p>Betöltsem mégis?</p>",
+                                  "<p>This list was made with another script: <b>%1</b>.</p><p>Only the steps with the same name will run by themselves here; at the others the script stops and you decide.</p><p>Load it anyway?</p>", other ) ) )
+            this.recipe = { fajl: path, elemek: items, meddig: null, mas: other };
       }
       catch ( e )
       {
@@ -3004,7 +3132,8 @@ class HKStartDialog extends Dialog
       let warning = r && !this.source.hasAstrometricSolution && hkRecipeNeedsSPCC( r )
                     ? L( "<p><b>Figyelem:</b> a lista SPCC színkalibrációt kér, de ennek a képnek nincs asztrometriai megoldása. Így a script az 1. lépésnél megáll, és te döntesz. Ha ugyanazt az eredményt szeretnéd, lépj ki, futtasd le a képen az ImageSolver scriptet, mentsd el a képet, és indítsd újra.</p>",
                          "<p><b>Warning:</b> the list asks for SPCC color calibration, but this image has no astrometric solution. The script will stop at step 1 and you decide there. For the same result, cancel, run the ImageSolver script on the image, save the image and start again.</p>" ) : "";
-      this.info.text = "<p>" + info + "</p>" + warning;
+      let foreign = r && r.mas ? L( "<p><b>Figyelem:</b> ez a lista a %1 scripttel készült.</p>", "<p><b>Warning:</b> this list was made with %1.</p>", r.mas ) : "";
+      this.info.text = foreign + "<p>" + info + "</p>" + warning;
       this.untilLabel.text = String( L( "Meddig menjen magától?", "How far should it run by itself?" ) );
       hkSteps.forEach( ( s, i ) => {
          let text = String( i == 0 ? L( "A végéig", "To the end" ) : L( "Álljon meg itt: %1. %2", "Stop at: %1. %2", i + 1, s.nev ) );
@@ -3043,6 +3172,7 @@ function hkStart( src )
 // különben ugyanaz, mint a hkRunStep eredménye.
 function hkReplay( i, state )
 {
+   hkStopReason = null;
    if ( !hkRecipe )
       return null;
    let step = hkSteps[i], until = hkRecipe.meddig == null ? -1 : hkStepIndex( hkRecipe.meddig );
@@ -3050,7 +3180,7 @@ function hkReplay( i, state )
    {
       console.noteln( "<end><cbr>* " + L( "A betöltött választások idáig tartottak, innen te döntesz.", "The loaded choices were set to run up to this point; from here you decide." ) );
       hkRecipe = null;
-      return null;
+      return hkStopped( L( "Az indításkor azt kérted, hogy a betöltött lista eddig a lépésig fusson. Innen te döntesz.", "At the start you asked for the loaded list to run up to this step. From here you decide." ) );
    }
 
    // Itt kézi módosítás volt, azt nem lehet megismételni.
@@ -3067,7 +3197,9 @@ function hkReplay( i, state )
    if ( !item )
    {
       console.warningln( "** " + L( "A betöltött listában nincs ilyen lépés, ezért itt te döntesz: %1", "The loaded list has no such step, so you decide here: %1", step.nev ) );
-      return null;
+      return hkStopped( hkRecipe.mas
+         ? L( "A betöltött lista a %1 scripttel készült, és abban nincs ilyen lépés. A választásod után a lista megy tovább.", "The loaded list was made with %1, which has no such step. After your choice the list goes on.", hkRecipe.mas )
+         : L( "A betöltött listában nincs ilyen lépés, mert régebbi verzióval készült, vagy akkor ez a lépés nem futott le. A választásod után a lista megy tovább.", "The loaded list has no such step, because it was made with an older version or the step did not run at that time. After your choice the list goes on." ) );
    }
    if ( item.szam === 0 )
       return step.required || step.stretches ? null : { action: "skip" };
@@ -3090,7 +3222,7 @@ function hkReplay( i, state )
    catch ( e )
    {
       console.warningln( "** " + L( "A betöltött választás itt nem futtatható, ezért te döntesz: %1", "The loaded choice cannot be run here, so you decide: %1", e ) );
-      return null;
+      return hkStopped( L( "A listában lévő választás itt nem futtatható: %1. A választásod után a lista megy tovább.", "The choice in the list cannot be run here: %1. After your choice the list goes on.", hkEscape( e.message || e ) ) );
    }
 }
 
@@ -3483,7 +3615,7 @@ function hkWriteText( path, lines )
 function hkSaveReport( lines, src, baseId )
 {
    let two = n => ( n < 10 ? "0" : "" ) + n, d = new Date;
-   let name = baseId + L( "_valasztasok_", "_choices_" ) + d.getFullYear() + two( d.getMonth() + 1 ) + two( d.getDate() ) + "_" + two( d.getHours() ) + two( d.getMinutes() ) + two( d.getSeconds() ) + ".txt";
+   let name = baseId + "_" + hkShortTitle( HK_TITLE ) + L( "_valasztasok_", "_choices_" ) + d.getFullYear() + two( d.getMonth() + 1 ) + two( d.getDate() ) + "_" + two( d.getHours() ) + two( d.getMinutes() ) + two( d.getSeconds() ) + ".txt";
    let file = src.filePath;
    if ( file )
       try

@@ -23,7 +23,7 @@
 #feature-info  Guided step-by-step processing of linear mono LRGB masters with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided LRGB Processing";
-var HK_VERSION = "1.7";
+var HK_VERSION = "1.8";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -2630,7 +2630,8 @@ class HKDialog extends Dialog
       this.head.wordWrapping = true;
       show( () => this.head.text = "<p><b>" +
          L( "%1/%2. lépés: %3", "Step %1 of %2: %3", info.szam, info.osszes, info.step.nev ) + "</b><br/>" +
-         info.step.mit + "</p><p><b>" +
+         info.step.mit + "</p>" +
+         ( hkStopReason ? "<p><b>" + L( "Miért állt meg itt?", "Why did it stop here?" ) + "</b> " + hkStopReason + "</p>" : "" ) + "<p><b>" +
          L( "Javaslatom: %1</b>, mert %2.", "Recommended: %1</b>, because %2.",
             info.variants[info.suggestion.index].nev, info.suggestion.miert ) + "</p>" );
 
@@ -3344,6 +3345,33 @@ function hkParseRecipe( text )
    return items;
 }
 
+// Miért áll meg a betöltött lista ennél a lépésnél? A lépés ablaka kiírja; null, ha nem a lista miatt állt meg.
+var hkStopReason = null;
+
+function hkStopped( reason )
+{
+   hkStopReason = reason;
+   return null;
+}
+
+function hkEscape( text )
+{
+   return String( text ).replace( /&/g, "&amp;" ).replace( /</g, "&lt;" );
+}
+
+// "Guided Mono Processing" -> "Mono"; ez kerül a lista fájlnevébe.
+function hkShortTitle( title )
+{
+   return title.replace( /^Guided /, "" ).replace( / Processing$/, "" ).replace( / /g, "" );
+}
+
+// Melyik másik scripttel készült a lista? Az első sorában áll. null: ezzel készült, vagy nem derül ki.
+function hkForeignList( text )
+{
+   let m = /^\ufeff?\s*(Guided [A-Za-z ]+?) \d+\.\d+/.exec( hkDecode( String( text ) ) );
+   return m && m[1] != HK_TITLE ? m[1] : null;
+}
+
 // Melyik változat felel meg a betöltött sornak? -1: egyik sem.
 // Ha a számot nem írták át, a név dönt, mert a változatok sorszáma verziónként eltérhet.
 function hkRecipeVariant( item, variants )
@@ -3458,11 +3486,13 @@ class HKStartDialog extends Dialog
    {
       try
       {
-         let text = String( File.readTextFile( path ) ), items = hkParseRecipe( text );
+         let text = String( File.readTextFile( path ) ), items = hkParseRecipe( text ), other = hkForeignList( text );
          let filters = /(?:Szűrőkészlet az SPCC-hez|Filter set for SPCC): *([^\r\n]*)/.exec( hkDecode( text ) );
          if ( !items.some( e => e.jegyzet === undefined ) )
             throw new Error( L( "Ebben a fájlban nem találok választásokat.", "No choices were found in this file." ) );
-         this.recipe = { fajl: path, elemek: items, meddig: null, szurok: filters ? filters[1].trim() : null };
+         if ( !other || hkAsk( L( "<p>Ez a lista nem ezzel a scripttel készült, hanem ezzel: <b>%1</b>.</p><p>Itt csak az azonos nevű lépések futnak le magától, a többinél a script megáll, és te döntesz.</p><p>Betöltsem mégis?</p>",
+                                  "<p>This list was made with another script: <b>%1</b>.</p><p>Only the steps with the same name will run by themselves here; at the others the script stops and you decide.</p><p>Load it anyway?</p>", other ) ) )
+            this.recipe = { fajl: path, elemek: items, meddig: null, szurok: filters ? filters[1].trim() : null, mas: other };
       }
       catch ( e )
       {
@@ -3493,7 +3523,8 @@ class HKStartDialog extends Dialog
             warning = L( "<p><b>Figyelem:</b> a lista %1 szűrőkkel készült, most pedig %2 van kiválasztva, ezért a színek eltérhetnek.</p>",
                          "<p><b>Warning:</b> the list was made with %1 filters, but %2 is selected now, so the colors may differ.</p>", r.szurok, HK.szurok );
       }
-      this.info.text = "<p>" + info + "</p>" + warning;
+      let foreign = r && r.mas ? L( "<p><b>Figyelem:</b> ez a lista a %1 scripttel készült.</p>", "<p><b>Warning:</b> this list was made with %1.</p>", r.mas ) : "";
+      this.info.text = foreign + "<p>" + info + "</p>" + warning;
       this.untilLabel.text = String( L( "Meddig menjen magától?", "How far should it run by itself?" ) );
       hkSteps.forEach( ( s, i ) => {
          let text = String( i == 0 ? L( "A végéig", "To the end" ) : L( "Álljon meg itt: %1. %2", "Stop at: %1. %2", i + 1, s.nev ) );
@@ -3532,6 +3563,7 @@ function hkStart( src )
 // különben ugyanaz, mint a hkRunStep eredménye.
 function hkReplay( i, state )
 {
+   hkStopReason = null;
    if ( !hkRecipe )
       return null;
    let step = hkSteps[i], until = hkRecipe.meddig == null ? -1 : hkStepIndex( hkRecipe.meddig );
@@ -3539,7 +3571,7 @@ function hkReplay( i, state )
    {
       console.noteln( "<end><cbr>* " + L( "A betöltött választások idáig tartottak, innen te döntesz.", "The loaded choices were set to run up to this point; from here you decide." ) );
       hkRecipe = null;
-      return null;
+      return hkStopped( L( "Az indításkor azt kérted, hogy a betöltött lista eddig a lépésig fusson. Innen te döntesz.", "At the start you asked for the loaded list to run up to this step. From here you decide." ) );
    }
 
    // Itt kézi módosítás volt, azt nem lehet megismételni.
@@ -3556,7 +3588,9 @@ function hkReplay( i, state )
    if ( !item )
    {
       console.warningln( "** " + L( "A betöltött listában nincs ilyen lépés, ezért itt te döntesz: %1", "The loaded list has no such step, so you decide here: %1", step.nev ) );
-      return null;
+      return hkStopped( hkRecipe.mas
+         ? L( "A betöltött lista a %1 scripttel készült, és abban nincs ilyen lépés. A választásod után a lista megy tovább.", "The loaded list was made with %1, which has no such step. After your choice the list goes on.", hkRecipe.mas )
+         : L( "A betöltött listában nincs ilyen lépés, mert régebbi verzióval készült, vagy akkor ez a lépés nem futott le. A választásod után a lista megy tovább.", "The loaded list has no such step, because it was made with an older version or the step did not run at that time. After your choice the list goes on." ) );
    }
    if ( item.szam === 0 )
       return step.required || step.stretches ? null : { action: "skip" };
@@ -3579,7 +3613,7 @@ function hkReplay( i, state )
    catch ( e )
    {
       console.warningln( "** " + L( "A betöltött választás itt nem futtatható, ezért te döntesz: %1", "The loaded choice cannot be run here, so you decide: %1", e ) );
-      return null;
+      return hkStopped( L( "A listában lévő választás itt nem futtatható: %1. A választásod után a lista megy tovább.", "The choice in the list cannot be run here: %1. After your choice the list goes on.", hkEscape( e.message || e ) ) );
    }
 }
 
@@ -4001,7 +4035,7 @@ function hkWriteText( path, lines )
 function hkSaveReport( lines, src, baseId )
 {
    let two = n => ( n < 10 ? "0" : "" ) + n, d = new Date;
-   let name = baseId + L( "_valasztasok_", "_choices_" ) + d.getFullYear() + two( d.getMonth() + 1 ) + two( d.getDate() ) + "_" + two( d.getHours() ) + two( d.getMinutes() ) + two( d.getSeconds() ) + ".txt";
+   let name = baseId + "_" + hkShortTitle( HK_TITLE ) + L( "_valasztasok_", "_choices_" ) + d.getFullYear() + two( d.getMonth() + 1 ) + two( d.getDate() ) + "_" + two( d.getHours() ) + two( d.getMinutes() ) + two( d.getSeconds() ) + ".txt";
    let file = hkMainSource( src ).filePath;
    if ( file )
       try

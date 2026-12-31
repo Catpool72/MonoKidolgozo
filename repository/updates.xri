@@ -5,32 +5,32 @@
       <p>https://github.com/Catpool72/MonoKidolgozo</p>
    </description>
    <platform os="all" arch="noarch" version="1.9.4:1.9.9">
-      <package fileName="202612311328-GuidedMonoProcessing.zip" sha1="c5a98955e8f1bb9b6b21306b0e61e890299c1433" type="script" releaseDate="202612311328">
-         <title>Guided Mono Processing 1.20</title>
+      <package fileName="202612312248-GuidedMonoProcessing.zip" sha1="b1f86241682f6a3dcfddaf1b94aee3c1bfad885a" type="script" releaseDate="202612312248">
+         <title>Guided Mono Processing 1.21</title>
          <description>
             <p>Guided step-by-step processing of a linear mono image with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
-      <package fileName="202612311910-GuidedOSCProcessing.zip" sha1="39cff85801073ed7b1438121da50fa3924d5a22e" type="script" releaseDate="202612311910">
-         <title>Guided OSC Processing 1.25</title>
+      <package fileName="202612312248-GuidedOSCProcessing.zip" sha1="ed52f752bc9e3be0dcc0ff73b613192b5e082c0c" type="script" releaseDate="202612312248">
+         <title>Guided OSC Processing 1.26</title>
          <description>
             <p>Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
-      <package fileName="202612312037-GuidedLRGBProcessing.zip" sha1="55b54788ee3d69d8bfc5fc759dade67c292f4b37" type="script" releaseDate="202612312037">
-         <title>Guided LRGB Processing 1.7</title>
+      <package fileName="202612312248-GuidedLRGBProcessing.zip" sha1="242a051a4b52ddd7ad62c921b4a9f16a3c2de438" type="script" releaseDate="202612312248">
+         <title>Guided LRGB Processing 1.8</title>
          <description>
             <p>Guided step-by-step processing of linear mono LRGB masters with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
-      <package fileName="202612312103-GuidedMultichannelProcessing.zip" sha1="244268655a0bb22ee7280955efedb511cfcbc3a2" type="script" releaseDate="202612312103">
-         <title>Guided Multichannel Processing 1.26</title>
+      <package fileName="202612312248-GuidedMultichannelProcessing.zip" sha1="10dac8966b114a77fe7edb28eb52abc076ad0e9c" type="script" releaseDate="202612312248">
+         <title>Guided Multichannel Processing 1.28</title>
          <description>
             <p>Guided step-by-step processing of linear narrowband masters (H-alpha, SII, OIII), with optional RGB stars. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>

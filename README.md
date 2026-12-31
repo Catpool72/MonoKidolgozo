@@ -18,7 +18,7 @@ PixInsight scriptek, amelyek lépésről lépésre végigvezetnek egy kép kidol
 
 Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket javasolja, és leírja, miért. Te választasz, a script megy tovább.
 
-> **Tesztváltozat.** Valódi képen a mono scriptet eddig két H-alfa felvételen (Sh2-114 és NGC 7822; 254/1200 Newton, ASI1600MM), az OSC scriptet hat felvételen, köztük az IC 1795-ön, az M42-n, az M45-ön, az NGC 6960-on és az NGC 7023-on, a többcsatornás scriptet hét célponton (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 és NGC 7822) próbáltuk. Az LRGB script valódi képen eddig egy galaxison, az M101-en futott. A megállás és folytatás az LRGB scriptben valódi képen még nincs kipróbálva. Az eredeti képhez a scriptek nem nyúlnak.
+> **Tesztváltozat.** Valódi képen a mono scriptet eddig két H-alfa felvételen (Sh2-114 és NGC 7822; 254/1200 Newton, ASI1600MM), az OSC scriptet hat felvételen, köztük az IC 1795-ön, az M42-n, az M45-ön, az NGC 6960-on és az NGC 7023-on, a többcsatornás scriptet nyolc célponton (Sh2-171, Sh2-114, Sh2-155, IC 1396A, IC 1805, Sh2-173, NGC 6888 és NGC 7822) próbáltuk. Az LRGB script valódi képen eddig egy galaxison, az M101-en futott. A megállás és folytatás az LRGB scriptben valódi képen még nincs kipróbálva. Az eredeti képhez a scriptek nem nyúlnak.
 
 ### Ami kell hozzá
 
@@ -89,7 +89,7 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 | 11 | Porfelhők kiemelése | CurvesTransformation |
 | 12 | Helyi kontraszt | LocalHistogramEqualization |
 | 13 | Végső kontraszt | CurvesTransformation |
-| 14 | Elszíneződés | SCNR, Invert |
+| 14 | Elszíneződés | Convolution, SCNR, Invert, PixelMath |
 | 15 | Telítettség | CurvesTransformation |
 | 16 | Háttér színe maszkkal | Convolution, CurvesTransformation, PixelMath |
 | 17 | Utolsó zajszűrés | NoiseXTerminator |
@@ -100,7 +100,7 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 
 **Háttér:** három változat közül választhatsz: egyenletes lejtés, ívelt átmenet (ha a sarkok világosabbak a kép közepénél) és teljes. A script a sarkok és a szélek mért fényessége alapján ajánl. Egyenetlen háttérnél a nyújtásban és a porfelhők kiemelésében is óvatosabbat javasol.
 
-**Színek:** az „Elszíneződés” lépés a nyújtás után előjött zöldes és lilás foltokat veszi ki, a telítés előtt. Vörös vagy kékeszöld ködnél a script a változatlant ajánlja, mert a köd színe is elveszne. A script azt is méri, mennyire foltos a háttér színe a fényességéhez képest, és ha a porfelhők kiemelése vagy az erősebb telítés foltossá tenné, óvatosabb változatot ajánl. A „Csillagok színe” a nyújtástól kifehéredett csillagoknak ad élénkebb színt, és közben kiveszi belőlük a lila színhibát; a köd nem változik.
+**Színek:** az „Elszíneződés” lépés a nyújtás után előjött zöldes és lilás árnyalatot veszi ki, a telítés előtt. A gyenge lilát is észreveszi, amelyet a telítés erősítene fel. A „Lila a halvány részekről” egy fényességmaszkkal megvédi a fényes, rózsaszín részeket, például a galaxisok hidrogénes csomóit; ahol nincs ilyen, ott a script az egész képről való kivételt ajánlja, hogy az árnyalat egységes maradjon. Vörös vagy kékeszöld ködnél a script a változatlant ajánlja, mert a köd színe is elveszne. A script azt is méri, mennyire foltos a háttér színe a fényességéhez képest, és ha a porfelhők kiemelése vagy az erősebb telítés foltossá tenné, óvatosabb változatot ajánl. A „Csillagok színe” a nyújtástól kifehéredett csillagoknak ad élénkebb színt, és közben kiveszi belőlük a lila színhibát; a köd nem változik.
 
 **Semleges háttér:** a nyújtás a kép sötét részeihez igazítja a három csatornát, nem a teljes kép közepes fényességéhez. Így akkor sem lesz színes a háttér, ha egy kék vagy vörös köd a kép nagy részét kitölti. Ha pontosabban szeretnéd, a zajszűrés előtt megállhatsz, és egy ködmentes preview-val magad is lefuttathatod a BackgroundNeutralizationt.
 
@@ -217,7 +217,7 @@ Az élesítés és a zajszűrés változatai egy kivágaton készülnek, a kivá
 
 **Megállás, később folytatom** (a Guided Star Recombination kivételével): bármelyik lépésnél megállhatsz, például hogy kézzel retusálj, vagy másnap folytasd. A script az aktuális lépés előtti állapotot menti az eredeti kép melletti `pause_temp` mappába, és nyitva hagyja a munkaképeket. Ezeken azt csinálsz, amit szeretnél, csak ne vágd, ne forgasd és ne méretezd át őket. A következő indításkor a script megkérdezi, folytassa-e, és a módosított képekkel megy tovább. A listában jelzi, hol módosítottál kézzel. Ilyenkor egy rövid megjegyzést is kér arról, mit csináltál, és azt is beírja a listába. A végén megkérdezi, törölje-e a megállások ideiglenes fájljait. Az LRGB és a Multichannel script „Csillagok színe” lépésénél nem lehet megállni; ott lépj vissza egyet.
 
-**Korábbi választások betöltése** (a Guided Star Recombination kivételével): induláskor betöltheted egy korábbi kidolgozás txt-fájlját, és a script a választásaidat magától lefuttatja, a végéig vagy egy megadott lépésig. A fájl végén lépés = választás párok vannak, például `9 = 2`. A második számot átírhatod, a `0` kihagyja a lépést. A Multichannel script a saját keverésű palettát is visszatölti, a százalékai a fájlban átírhatók. Ha a lista SPCC-t kér, de nincs asztrometriai megoldás, vagy az LRGB scriptnél más szűrőkészlet van kiválasztva, a script már az induláskor szól. A kézi módosításokat nem tudja megismételni: ott megkérdezi, megálljon-e. A régebbi, számpárok nélküli listákat is beolvassa.
+**Korábbi választások betöltése** (a Guided Star Recombination kivételével): induláskor betöltheted egy korábbi kidolgozás txt-fájlját, és a script a választásaidat magától lefuttatja, a végéig vagy egy megadott lépésig. A fájl végén lépés = választás párok vannak, például `9 = 2`. A második számot átírhatod, a `0` kihagyja a lépést. A Multichannel script a saját keverésű palettát is visszatölti, a százalékai a fájlban átírhatók. Ha a lista SPCC-t kér, de nincs asztrometriai megoldás, vagy az LRGB scriptnél más szűrőkészlet van kiválasztva, a script már az induláskor szól. A kézi módosításokat nem tudja megismételni: ott megkérdezi, megálljon-e. A régebbi, számpárok nélküli listákat is beolvassa. A lista fájlneve tartalmazza a script nevét (például `H_Multichannel_valasztasok_…`), és ha egy másik script listáját töltöd be, a script figyelmeztet. Ha a lista futása közben megáll, a lépés ablakában kiírja, miért.
 
 A **Súgó** gomb erre az oldalra vezet. Az értékeket a fájlok elején, a BEÁLLÍTÁSOK résznél írhatod át.
 
@@ -252,7 +252,7 @@ PixInsight scripts that guide you step by step through processing an image:
 
 At each step it shows 2–5 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
 
-> **Test version.** On real data, the mono script has so far been tried on two H-alpha images (Sh2-114 and NGC 7822; 10" f/4.7 Newtonian, ASI1600MM), the OSC script on six images, including IC 1795, M42, M45, NGC 6960 and NGC 7023, and the multichannel script on seven targets (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 and NGC 7822). The LRGB script has so far been run on one real target, the galaxy M101. Pausing and continuing has not been tried on real data in the LRGB script yet. The scripts never modify your original image.
+> **Test version.** On real data, the mono script has so far been tried on two H-alpha images (Sh2-114 and NGC 7822; 10" f/4.7 Newtonian, ASI1600MM), the OSC script on six images, including IC 1795, M42, M45, NGC 6960 and NGC 7023, and the multichannel script on eight targets (Sh2-171, Sh2-114, Sh2-155, IC 1396A, IC 1805, Sh2-173, NGC 6888 and NGC 7822). The LRGB script has so far been run on one real target, the galaxy M101. Pausing and continuing has not been tried on real data in the LRGB script yet. The scripts never modify your original image.
 
 ### Requirements
 
@@ -325,7 +325,7 @@ Save the finished image at the end, because the script does not save it.
 | 11 | Dust and faint detail | CurvesTransformation |
 | 12 | Local contrast | LocalHistogramEqualization |
 | 13 | Final contrast | CurvesTransformation |
-| 14 | Color cast | SCNR, Invert |
+| 14 | Color cast | Convolution, SCNR, Invert, PixelMath |
 | 15 | Saturation | CurvesTransformation |
 | 16 | Background color with a mask | Convolution, CurvesTransformation, PixelMath |
 | 17 | Final noise reduction | NoiseXTerminator |
@@ -336,7 +336,7 @@ Save the finished image at the end, because the script does not save it.
 
 **Gradient removal:** there are three variants: even slope, curved gradient (when the corners are brighter than the middle of the image) and full. The recommendation is based on the measured brightness of the corners and edges. If the background is uneven, the script also recommends a more careful choice for the stretch and for the dust step.
 
-**Colors:** the “Color cast” step removes greenish and purplish patches that show up after the stretch, before saturation. For red or teal nebulae the script recommends leaving the image unchanged, because the color of the nebula would be lost too. The script also measures how patchy the background color is relative to its brightness, and recommends a gentler variant if bringing out the dust or the stronger saturation would make it patchy. “Star color” gives stars whitened by the stretch stronger colors and removes their purple cast, while the nebula stays the same.
+**Colors:** the “Color cast” step removes the greenish and purplish tint that shows up after the stretch, before saturation. It also detects a weak purple tint that saturation would bring out. “Purple, faint parts” protects bright pink areas, such as the hydrogen regions of galaxies, with a brightness mask; where there are none, the script recommends removing it from the whole image, so that the hue stays uniform. For red or teal nebulae the script recommends leaving the image unchanged, because the color of the nebula would be lost too. The script also measures how patchy the background color is relative to its brightness, and recommends a gentler variant if bringing out the dust or the stronger saturation would make it patchy. “Star color” gives stars whitened by the stretch stronger colors and removes their purple cast, while the nebula stays the same.
 
 **Neutral background:** the stretch aligns the three channels to the dark parts of the image, not to the median of the whole image. The background stays neutral even if a blue or red nebula fills much of the frame. For more control, you can pause before the noise reduction and run BackgroundNeutralization yourself with a preview on an area without nebulosity.
 
@@ -451,7 +451,7 @@ You can go back at any time and skip any step except the stretch (in the multich
 
 **Pause, continue later** (except in Guided Star Recombination): you can pause at any step, for example to retouch by hand or to continue the next day. The script saves the state before the current step in a `pause_temp` folder next to the original image and leaves the working images open. Do whatever you like with them, but do not crop, rotate or resize them. The next time you start the script, it asks whether to continue and goes on with the modified images. The list of choices notes where you made changes by hand. It also asks for a short note about what you did and adds it to the list. At the end it asks whether to delete the temporary files of the pauses. In the LRGB and Multichannel scripts you cannot pause at the “Star color” step; go back one step there.
 
-**Loading earlier choices** (except in Guided Star Recombination): at the start you can load the txt file of an earlier processing, and the script runs your choices by itself, to the end or up to a given step. The end of the file has step = choice pairs, for example `9 = 2`. You can change the second number; `0` skips the step. The Multichannel script also restores a custom palette mix, and you can edit its percentages in the file. If the list asks for SPCC but there is no astrometric solution, or a different filter set is selected in the LRGB script, the script warns you at the start. It cannot repeat changes made by hand: there it asks whether to stop. Older lists without the pairs can be loaded too.
+**Loading earlier choices** (except in Guided Star Recombination): at the start you can load the txt file of an earlier processing, and the script runs your choices by itself, to the end or up to a given step. The end of the file has step = choice pairs, for example `9 = 2`. You can change the second number; `0` skips the step. The Multichannel script also restores a custom palette mix, and you can edit its percentages in the file. If the list asks for SPCC but there is no astrometric solution, or a different filter set is selected in the LRGB script, the script warns you at the start. It cannot repeat changes made by hand: there it asks whether to stop. Older lists without the pairs can be loaded too. The file name of the list contains the name of the script (for example `H_Multichannel_choices_…`), and the script warns you if you load the list of another script. If it stops while running a list, the window of the step tells you why.
 
 The **Help** button leads to this page.
 
