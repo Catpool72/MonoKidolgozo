@@ -22,7 +22,7 @@
 #feature-info  Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided OSC Processing";
-var HK_VERSION = "1.18";
+var HK_VERSION = "1.19";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -124,6 +124,10 @@ var HK = {
    spccSzoras: 0.5,                  // SPCC: ennél nagyobb szórású illesztést nem fogad el
    spccJo:   0.15,                   // ekkora szórásig a szélessávú illesztés is jó
    egyenetlen: 0.08,                 // nyújtott kép: ekkora különbség a sarkok közt már egyenetlen háttér
+   szinfolt: 0.05,                   // ekkora zöldes vagy lilás rész már zavaró
+   fenyesmag: 0.65,                  // ennél fényesebb nagy folt a nyújtás után már kifakul
+   elszin:   [ 0.80, 0.70 ],         // elszíneződés kivétele: SCNR mértéke a zöldre és a lilára
+   csillagszin: [ 0.62, 0.74 ],      // csillagok telítettsége: a görbe közepe (0,50) ide emelkedik
    dualband: 7,                      // kétsávos szűrő sávszélessége nanométerben
    csillag:  [ 25, 10, 5, 2.5 ]      // nagyobb szám = visszafogottabb csillagok
 };
@@ -567,13 +571,6 @@ function hkCornerLevels( M )
    return corner.map( c => hkQuantile( hkSort( c ), 0.25 ) );
 }
 
-// Mennyire különbözik a négy sarok? Ha a köd kitölti a képet, a lejtés elvész benne, a sarkokon viszont még látszik.
-function hkCornerSpread( M )
-{
-   let v = hkCornerLevels( M );
-   return Math.max.apply( null, v ) - Math.min.apply( null, v );
-}
-
 // Nyújtott képen mennyire egyenetlen a háttér? A legfényesebb sarok kimarad, mert abban köd is lehet;
 // a többit a kép sötét részéhez is méri, mert mind a négy sarok lehet világosabb a közepénél.
 function hkUneven( M )
@@ -588,6 +585,86 @@ function hkUneven( M )
    }
    let v = hkSort( corner.map( c => hkQuantile( hkSort( c ), 0.25 ) ) );
    return v[2] - Math.min( v[0], hkQuantile( hkSort( all ), 0.1 ) );
+}
+
+// Mennyivel tér el a szélek közepének fényessége a sarkokétól? Ha a négy sarok egyformán sötét vagy világos,
+// azt a sarkok eltérése nem mutatja. A szélek közül a két középső érték számít, mert valamelyikben köd is lehet.
+function hkEdgeLevel( M )
+{
+   let n = M.grids[0].length, G = Math.sqrt( n ), side = [ [], [], [], [] ];
+   let c0 = Math.min( Math.max( M.med - 2.8*M.mad, 0 ), 1 );
+   let m = Math.min( 0.5, Math.max( 1.0e-6, Math.mtf( 0.20, Math.max( M.med - c0, 1.0e-7 ) ) ) );
+   for ( let i = 0; i < n; ++i )
+   {
+      let a = i % G, b = Math.floor( i/G ), x = M.grids.reduce( ( s, g ) => s + g[i], 0 )/M.grids.length;
+      let v = Math.mtf( m, Math.max( 0, ( x - c0 )/( 1 - c0 ) ) ), mid = q => q >= G/2 - 3 && q < G/2 + 3;
+      if ( mid( a ) && ( b < 2 || b >= G - 2 ) )
+         side[b < 2 ? 0 : 1].push( v );
+      else if ( mid( b ) && ( a < 2 || a >= G - 2 ) )
+         side[a < 2 ? 2 : 3].push( v );
+   }
+   let e = hkSort( side.map( q => hkQuantile( hkSort( q ), 0.25 ) ) );
+   return ( e[1] + e[2] )/2;
+}
+
+function hkFrameSpread( M )
+{
+   let c = hkSort( hkCornerLevels( M ) );
+   return c[3] - c[0] + Math.abs( ( c[1] + c[2] )/2 - hkEdgeLevel( M ) );
+}
+
+// Zavaró színek: a zöldes és a lilás mezők aránya. A vörös köd rózsaszínje nem lila: ott a vörös uralkodik.
+// blue: a fényes ködben sok a kékeszöld (OIII); red: vörös köd van a képen. Ilyenkor a színek kivétele a ködnek ártana.
+function hkCast( M )
+{
+   let n = M.grids[0].length, v = M.grids[0].map( ( q, i ) => M.grids.map( g => g[i] ) );
+   let sum = v.map( c => c[0] + c[1] + c[2] ), high = hkQuantile( hkSort( sum.slice() ), 0.85 );
+   let part = f => v.filter( f ).length/n;
+   let green = c => c[1] - ( c[0] + c[2] )/2;
+   return { green: part( c => c[1] > c[0] && c[1] > c[2] && green( c ) > 0.012 ),
+            purple: part( c => { let p = Math.min( c[0], c[2] ) - c[1]; return p > 0.015 && Math.abs( c[0] - c[2] ) < 1.5*p; } ),
+            teal: v.filter( ( c, i ) => sum[i] >= high && green( c ) > 0.012 ).length/( 0.15*n ) > 0.15,
+            red: part( c => c[0] - Math.max( c[1], c[2] ) > 0.06 ) > 0.03 };
+}
+
+// Nagyon megnőttek a színfoltok?
+function hkMoreCast( before, after )
+{
+   let a = hkCast( before ), b = hkCast( after );
+   return b.green + b.purple > a.green + a.purple + 0.10;
+}
+
+// Finom részlet csak a kiinduló kép legfényesebb tizedében: a zajos háttér elfedné a különbséget.
+function hkBrightDetail( image, base )
+{
+   image = hkReader( image );
+   base = hkReader( base );
+   let W = image.width, H = image.height, v = hkLevel( image ), b = hkLevel( base ), r = Math.max( 3, Math.round( W/300 ) );
+   let step = Math.max( 1, Math.floor( Math.sqrt( W*H/40000 ) ) ), p = [], sum = 0;
+   let smooth = ( x, y ) => ( b( x, y ) + b( x - 2, y ) + b( x + 2, y ) + b( x, y - 2 ) + b( x, y + 2 ) )/5;
+   for ( let y = r; y < H - r; y += step )
+      for ( let x = r; x < W - r; x += step )
+         p.push( [ smooth( x, y ), x, y ] );
+   p.sort( ( a, c ) => c[0] - a[0] );
+   p = p.slice( 0, Math.ceil( p.length/10 ) );
+   for ( let [ q, x, y ] of p )
+      sum += Math.abs( v( x, y ) - ( v( x - r, y ) + v( x + r, y ) + v( x, y - r ) + v( x, y + r ) )/4 );
+   return p.length ? sum/p.length : 0;
+}
+
+// Mennyit változott a halvány köd és por (a háttérnél fényesebb, de nem a legfényesebb mezők)? 1 = semmit.
+function hkFaintKept( before, after )
+{
+   let level = m => m.grids[0].map( ( q, i ) => m.grids.reduce( ( s, g ) => s + g[i], 0 )/m.grids.length );
+   let a = level( before ), b = level( after ), t = hkSort( a.slice() ), lo = hkQuantile( t, 0.55 ), hi = hkQuantile( t, 0.92 ), x = 0, y = 0;
+   a.forEach( ( q, i ) => {
+      if ( q >= lo && q <= hi )
+      {
+         x += q;
+         y += b[i];
+      }
+   } );
+   return x > 0 ? y/x : 1;
 }
 
 // A háttér foltossága: mennyire térnek el egymástól a kiinduló kép (base) sötétebbik felébe eső mezők?
@@ -756,9 +833,9 @@ function hkFigures( kind, names, sets, info )
    case "hatter":
       {
          let c = images.map( q => hkCornerLevels( hkMeasure( q ) ) );
-         let f = table( () => [ L( "BF", "TL" ), L( "JF", "TR" ), L( "BA", "BL" ), L( "JA", "BR" ), L( "eltérés", "spread" ) ],
-                       [ 0, 1, 2, 3 ].map( k => c.map( v => hundred( v[k] ) ) ).concat( [ c.map( v => hundred( Math.max.apply( null, v ) - Math.min.apply( null, v ) ) ) ] ) );
-         return () => [ String( L( "A sarkok fényessége (bal/jobb felső, bal/jobb alsó):", "Brightness of the corners (top left/right, bottom left/right):" ) ) ].concat( f() );
+         let f = table( () => [ L( "BF", "TL" ), L( "JF", "TR" ), L( "BA", "BL" ), L( "JA", "BR" ), L( "eltérés", "spread" ), L( "szélek", "edges" ) ],
+                       [ 0, 1, 2, 3 ].map( k => c.map( v => hundred( v[k] ) ) ).concat( [ c.map( v => hundred( Math.max.apply( null, v ) - Math.min.apply( null, v ) ) ), images.map( q => hundred( hkEdgeLevel( hkMeasure( q ) ) ) ) ] ) );
+         return () => [ String( L( "A sarkok és a szélek közepének fényessége:", "Brightness of the corners and of the middle of the edges:" ) ) ].concat( f() );
       }
    case "zaj":
       {
@@ -770,8 +847,8 @@ function hkFigures( kind, names, sets, info )
       }
    case "reszlet":
       {
-         let d = images.map( hkDetail );
-         return table( () => [ L( "finom részlet", "fine detail" ) ], [ d.map( v => ( 100*v/Math.max( d[0], 1.0e-9 ) ).toFixed( 0 ) + "%" ) ] );
+         let d = images.map( q => hkBrightDetail( q, images[0] ) );
+         return table( () => [ L( "a fényes köd részletei", "detail in the bright nebula" ) ], [ d.map( v => ( 100*v/Math.max( d[0], 1.0e-9 ) ).toFixed( 0 ) + "%" ) ] );
       }
    case "szint":
    case "vilagositas":
@@ -1086,9 +1163,9 @@ var hkSteps = [
         run: win => hkExecute( hkGC( 0 ), win ) }
    ],
    suggest: ( M, state, variants, results ) => {
-      // A mért sarkok döntenek. A kíméletesebb változat az első, a következő csak akkor kell, ha sokkal jobb.
-      let g = hkGradient( M ), A = results.map( r => hkMeasure( r.win.mainView.image ) ), before = hkCornerSpread( A[0] );
-      let left = A.map( ( a, k ) => k > 0 && hkOverdone( A[0], a ) ? 1 : hkCornerSpread( a ) ), i = 1;
+      // A mért sarkok és szélek döntenek. A kíméletesebb változat az első, a következő csak akkor kell, ha sokkal jobb.
+      let g = hkGradient( M ), A = results.map( r => hkMeasure( r.win.mainView.image ) ), before = hkFrameSpread( A[0] );
+      let left = A.map( ( a, k ) => k > 0 && hkOverdone( A[0], a ) ? 1 : hkFrameSpread( a ) ), i = 1;
       if ( left[2] < 0.8*left[i] )
          i = 2;
       if ( left[3] < 0.6*left[i] )
@@ -1098,12 +1175,12 @@ var hkSteps = [
       {
          // Ha a köd kitölti a képet, a lejtés elvész benne, a sarkokon viszont még látszik.
          if ( before > HK.sarok && left[i] < 0.6*before )
-            return { index: i, miert: L( "a köd kitölti a képet, de a négy sarok nem egyforma sötét, és ez kiegyenlíti őket (eltérés: %1 helyett %2). Nézd meg, megmaradt-e a halvány köd", "the nebula fills the frame, but the four corners are not equally dark, and this evens them out (spread: %2 instead of %1). Check whether the faint nebulosity survives", numbers[0], numbers[1] ) };
+            return { index: i, miert: L( "a köd kitölti a képet, de a sarkok és a szélek nem egyforma sötétek, és ez kiegyenlíti őket (eltérés: %1 helyett %2). Nézd meg, megmaradt-e a halvány köd", "the nebula fills the frame, but the corners and edges are not equally dark, and this evens them out (difference: %2 instead of %1). Check whether the faint nebulosity survives", numbers[0], numbers[1] ) };
          return { index: 0, miert: L( "nem látszik egyirányú átmenet, az eltérések inkább magából a ködből jönnek", "there is no one-directional gradient; the differences seem to come from the nebula itself" ) };
       }
       if ( left[i] < before )
-         return { index: i, miert: L( "a háttér egyenetlen, és a legkíméletesebb változatok közül ez egyenlíti ki jól a sarkokat (eltérés: %1 helyett %2). Nézd meg, hogy a halvány ködfátyol megmarad-e", "the background is uneven, and this is the gentlest variant that evens out the corners well (spread: %2 instead of %1). Check that the faint nebulosity survives", numbers[0], numbers[1] ) };
-      return { index: 1, miert: L( "a háttér egyenetlen, de a sarkok alapján egyik változat sem egyértelműen jobb, ezért a legkíméletesebbet ajánlom. Nézd meg a többit is", "the background is uneven, but judging by the corners none of the variants is clearly better, so the gentlest one is suggested. Look at the others too" ) };
+         return { index: i, miert: L( "a háttér egyenetlen, és a legkíméletesebb változatok közül ez egyenlíti ki jól a sarkokat és a széleket (eltérés: %1 helyett %2). Nézd meg, hogy a halvány ködfátyol megmarad-e", "the background is uneven, and this is the gentlest variant that evens out the corners and edges well (difference: %2 instead of %1). Check that the faint nebulosity survives", numbers[0], numbers[1] ) };
+      return { index: 1, miert: L( "a háttér egyenetlen, de a sarkok és a szélek alapján egyik változat sem egyértelműen jobb, ezért a legkíméletesebbet ajánlom. Nézd meg a többit is", "the background is uneven, but judging by the corners and edges none of the variants is clearly better, so the gentlest one is suggested. Look at the others too" ) };
    }
 },
 {
@@ -1161,6 +1238,8 @@ var hkSteps = [
       ? { index: 0, miert: L( "halvány a jel, a világosabb nyújtás a zajt is felhozná", "the signal is faint, and a brighter stretch would bring up the noise too" ) }
       : ( hkUneven( hkMeasure( results[2].win.mainView.image ) ) > HK.egyenetlen )
       ? { index: 1, miert: L( "a háttér még nem egyenletes, és a világosabb nyújtás a derengő sarkokat és a foltokat is felhozná. Ha a halvány köd fontosabb, válaszd a világosabbat", "the background is still uneven, and the brighter stretch would also bring up the glowing corners and patches. If the faint nebulosity matters more, choose the brighter one" ) }
+      : ( Math.max.apply( null, hkMeasure( results[2].win.mainView.image ).grids.reduce( ( s, g ) => s.map( ( q, i ) => q + g[i]/3 ), new Array( M.grids[0].length ).fill( 0 ) ) ) > HK.fenyesmag )
+      ? { index: 1, miert: L( "a világosabb nyújtás kifakítaná a köd fényes közepét, elvinné a színét és a részleteit. A halvány részeket a por kiemelése később is felhozza", "the brighter stretch would wash out the bright center of the nebula, along with its color and detail. The faint parts can still be brought up later in the dust step" ) }
       : { index: 2, miert: L( "a halvány ködrészek is jól látszanak. A fényes részeket a következő lépés húzza vissza", "the faint nebulosity shows well too. The next step pulls back the highlights" ) }
 },
 {
@@ -1213,10 +1292,12 @@ var hkSteps = [
             result.dust = true;
          }
       } ) ) ),
-   suggest: ( M, state ) => state.dualband
+   suggest: ( M, state, variants, results ) => state.dualband
       ? { index: 0, miert: L( "kétsávos szűrővel a por alig látszik, itt inkább csak a háttér világosodna", "dust is hardly visible through a dual-band filter; this would mostly brighten the background" ) }
       : ( hkUneven( M ) > HK.egyenetlen )
       ? { index: 0, miert: L( "a háttér nem egyenletes, és ez a görbe a sarkokat és a foltokat jobban felhozná, mint a ködöt. Ha valódi porfelhők vannak a képen, próbáld az enyhét", "the background is uneven, and this curve would bring up the corners and patches more than the nebula. If there are real dust clouds in the image, try the mild one" ) }
+      : hkMoreCast( M, hkMeasure( results[2].win.mainView.image ) )
+      ? { index: 1, miert: L( "van por a képen, de az erős kiemelés a zöldes vagy lilás színfoltokat is nagyon felhozná. Az elszíneződést egy későbbi lépés veszi ki", "there is dust in the image, but the strong variant would also bring up greenish or purplish color patches a lot. A later step removes the color cast" ) }
       : { index: 2, miert: L( "szélessávú képnél így látszanak jól a porfelhők. Ha nincs por a képen, vagy zajos a háttér, válaszd a változatlant", "in broadband images this makes the dust clouds show well. If there is no dust in the image or the background is noisy, choose unchanged" ) }
 },
 {
@@ -1258,13 +1339,46 @@ var hkSteps = [
             hkExecute( P, win );
          }
       } ) ) ),
-   suggest: ( M, state, variants, results ) => state.dust
+   suggest: ( M, state, variants, results ) => ( state.dust && M.med >= 0.12 && hkFaintKept( M, hkMeasure( results[1].win.mainView.image ) ) > 0.93 )
+      ? { index: 1, miert: L( "a kiemelt por a mérés szerint alig sötétedik tőle, a köd viszont jobban kiemelkedik", "according to the measurement the dust you have brought out hardly gets darker, while the nebula stands out more" ) }
+      : state.dust
       ? { index: 0, miert: L( "ez a görbe visszasötétítené az előbb kiemelt porfelhőket", "this curve would darken the dust clouds you have just brought out" ) }
       : ( M.med < 0.07 )
       ? { index: 0, miert: L( "a háttér már most is nagyon sötét", "the background is already very dark" ) }
       : ( hkDarkPart( results[2].win.mainView.image ) < HK.sotetresz )
       ? { index: 2, miert: L( "az erősebbnél is alig lesz fekete rész, a köd viszont jobban kiemelkedik. Ha a halvány köd fontosabb, válaszd az enyhét", "even the stronger one leaves hardly any black areas, and the nebula stands out more. If the faint nebulosity matters more, choose the mild one" ) }
       : { index: 1, miert: L( "kicsit mélyebb lesz a háttér, és jobban kiemelkedik a köd", "the background gets slightly darker and the nebula stands out more" ) }
+},
+{
+   nev: L( "Elszíneződés", "Color cast" ),
+   mit: L( "SCNR: kiveszi a nyújtás után előjött zöldes és lilás foltokat, mielőtt a telítés felerősítené őket. Vörös vagy kékeszöld ködnél a köd színét is elvinné.", "SCNR: removes greenish and purplish patches that showed up after the stretch, before saturation makes them stronger. In a red or teal nebula it would also take away the color of the nebula." ),
+   meres: ( variants, results ) => {
+      let c = results.map( r => hkCast( hkMeasure( r.win.mainView.image ) ) ), pc = v => ( 100*v ).toFixed( 1 ) + "%";
+      return () => hkTable( [ L( "zöldes", "green" ), L( "lilás", "purple" ) ], variants.map( ( v, i ) => [ ( i + 1 ) + ". " + v.nev, pc( c[i].green ), pc( c[i].purple ) ] ) );
+   },
+   variants: () => {
+      let green = win => hkSCNR( win, HK.elszin[0] ), purple = win => {
+         hkExecute( new Invert, win );
+         hkSCNR( win, HK.elszin[1] );
+         hkExecute( new Invert, win );
+      };
+      return [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop },
+               { nev: L( "Zöld kivétele", "Remove green" ), leiras: L( "SCNR, mérték: %1", "SCNR, amount: %1", HK.elszin[0].toFixed( 2 ) ), run: green },
+               { nev: L( "Lila kivétele", "Remove purple" ), leiras: L( "SCNR az invertált képen, mérték: %1", "SCNR on the inverted image, amount: %1", HK.elszin[1].toFixed( 2 ) ), run: purple },
+               { nev: L( "Mindkettő", "Both" ), leiras: L( "Zöld és lila is.", "Green and purple as well." ), run: win => {
+                  green( win );
+                  purple( win );
+               } } ];
+   },
+   suggest: ( M, state ) => {
+      let c = hkCast( M ), green = c.green > HK.szinfolt, purple = c.purple > HK.szinfolt;
+      if ( !green && !purple )
+         return { index: 0, miert: L( "nincs számottevő zöldes vagy lilás folt", "there are no significant greenish or purplish patches" ) };
+      if ( state.dualband || green && c.teal || c.red )
+         return { index: 0, miert: L( "vörös vagy kékeszöld köd van a képen, és ez a lépés annak a színét is elvinné. Ha a háttér foltjai zavarnak, nézd meg a többit is", "there is red or teal nebulosity in the image, and this step would take away its color as well. If the patches in the background bother you, look at the others too" ) };
+      return { index: green && purple ? 3 : green ? 1 : 2,
+               miert: L( "a kép %1%-a zöldes, %2%-a lilás, és a telítés ezt tovább erősítené", "%1% of the image is greenish and %2% purplish, and saturation would make this stronger", ( 100*c.green ).toFixed( 0 ), ( 100*c.purple ).toFixed( 0 ) ) };
+   }
 },
 {
    nev: L( "Telítettség", "Saturation" ),
@@ -1280,7 +1394,12 @@ var hkSteps = [
             hkExecute( P, win );
          }
       } ) ) ),
-   suggest: () => ( { index: 1, miert: L( "a nyújtás kifakítja a színeket, ez visszahozza őket, és még természetes marad", "the stretch washes out the colors; this brings them back and still looks natural" ) } )
+   suggest: ( M, state, variants, results ) => {
+      let A = hkMeasure( results[2].win.mainView.image ), c = hkCast( A );
+      if ( c.green + c.purple < HK.szinfolt && A.magenta < HK.szinfolt && hkChroma( A ) < 0.03 )
+         return { index: 2, miert: L( "halványak a színek, és az erősebb telítés sem hoz fel zöldes vagy lilás foltokat", "the colors are pale, and even the stronger saturation does not bring up greenish or purplish patches" ) };
+      return { index: 1, miert: L( "a nyújtás kifakítja a színeket, ez visszahozza őket, és még természetes marad", "the stretch washes out the colors; this brings them back and still looks natural" ) };
+   }
 },
 {
    nev: L( "Utolsó zajszűrés", "Final noise reduction" ),
@@ -1313,20 +1432,47 @@ var hkSteps = [
                 L( "A ködé a főszerep.", "The nebula takes the lead." ),
                 L( "Kiegyensúlyozott.", "Balanced." ),
                 L( "Sok és fényes csillag.", "Many bright stars." ) ][i] || "",
-      run: ( win, state ) => hkAddStars( win, state, k )
+      run: ( win, state, result ) => {
+         hkAddStars( win, state, k );
+         result.starK = k;
+      }
    } ) ),
    suggest: () => ( { index: 1, miert: L( "a csillagok megmaradnak, de nem nyomják el a ködöt. Sűrű csillagmezőnél próbáld a halványat is", "the stars remain but do not overpower the nebula. In dense star fields, try the faint one too" ) } )
+},
+{
+   nev: L( "Csillagok színe", "Star color" ),
+   mit: L( "A nyújtás kifehéríti a csillagokat. Ez a választott mennyiségű csillagot élénkebb színnel teszi vissza; a köd nem változik.", "The stretch turns the stars white. This puts back the same amount of stars with stronger colors; the nebula does not change." ),
+   when: state => state.starsBack && state.starless != null && state.stars != null && state.starK > 0,
+   variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop } ].concat(
+      HK.csillagszin.map( ( y, i ) => ( {
+         nev: i == 0 ? L( "Élénkebb", "More vivid" ) : L( "Erős színek", "Strong colors" ),
+         leiras: i == 0 ? L( "Láthatóbb sárga, narancs és kék csillagok.", "Yellow, orange and blue stars show better." ) : L( "Határozott csillagszínek.", "Pronounced star colors." ),
+         run: ( win, state ) => {
+            hkCopyPixels( state.starless, win );
+            hkAddStars( win, state, state.starK, y );
+         }
+      } ) ) ),
+   suggest: ( M, state ) => state.dualband
+      ? { index: 0, miert: L( "kétsávos szűrővel a csillagok színe nem valódi, kiemelni sem érdemes", "with a dual-band filter the star colors are not real, so there is no point in enhancing them" ) }
+      : { index: 1, miert: L( "visszajön a csillagok sárga és kék színe. Nagyítsd ki: ha színes szegélyt látsz rajtuk, válaszd a változatlant", "this brings back the yellow and blue of the stars. Zoom in: if you see colored fringes on them, choose unchanged" ) }
 }
 ];
 
 // A csillagkép külön nyújtást kap, és az SCNR kiveszi belőle a zöldes udvart.
-function hkAddStars( win, state, k )
+// saturation: a csillagok telítettségi görbéjének közepe; ha hiányzik, a színük nem változik.
+function hkAddStars( win, state, k, saturation )
 {
    let s = hkClone( state.stars, "HK_csillag_nyujtott" );
    try
    {
       hkApplyStretch( s, { c0: [ 0, 0, 0 ], m: hkStarMidtones( state.stretch.m, k ) } );
       hkSCNR( s, 1.00 );
+      if ( saturation )
+      {
+         let P = new CurvesTransformation;
+         P.S = [ [ 0, 0 ], [ 0.50, saturation ], [ 1, 1 ] ];
+         hkExecute( P, s );
+      }
       hkPixelMath( win, "1 - (1 - " + win.mainView.id + ")*(1 - " + s.mainView.id + ")" );
    }
    finally
@@ -1998,17 +2144,17 @@ function hkFolderSource( src )
 
 function hkStateWindows( state )
 {
-   return { kep: state.win, csillagok: state.stars };
+   return { kep: state.win, csillagok: state.stars, csillagtalan: state.starless };
 }
 
 function hkStateData( state )
 {
-   return { stretch: state.stretch, late: !!state.late, dust: !!state.dust, dualband: !!state.dualband };
+   return { stretch: state.stretch, late: !!state.late, dust: !!state.dust, dualband: !!state.dualband, starK: state.starK || 0, starsBack: !!state.starsBack };
 }
 
 function hkStateFrom( w, data )
 {
-   return Object.assign( { win: w.kep, stars: w.csillagok || null, starless: null, starsBack: false }, data );
+   return Object.assign( { win: w.kep, stars: w.csillagok || null, starless: w.csillagtalan || null, starsBack: false }, data );
 }
 
 function hkSourceFrom( sources, solved )
@@ -2025,7 +2171,7 @@ function hkMainKey()
 // A megnyitott munkakép nevének vége.
 function hkRole( key )
 {
-   return key == "kep" ? "" : L( "_csillagok", "_stars" );
+   return key == "kep" ? "" : key == "csillagtalan" ? L( "_csillagtalan", "_starless" ) : L( "_csillagok", "_stars" );
 }
 
 // Az eredeti kép mappája, vagy amit a felhasználó választ; null, ha egyik sincs.
@@ -2256,6 +2402,8 @@ function hkResume()
    HK.rgbKalibral = data.rgbKalibral;
    let state = hkStateFrom( w, data.adatok );
    state.linear = data.linear;
+   if ( state.starsBack && hkSignature( w.kep.mainView.image ) !== data.fajlok[data.kepek.kep].ujjlenyomat )
+      state.starK = 0;   // a csillagok újbóli visszatétele eldobná a kézi módosítást
    state.log = data.log.map( hkThaw ).concat( [ note ] );
    state.rec = data.rec.map( e => ( { nev: hkThaw( e.nev ), v: hkThaw( e.v ), leiras: hkThaw( e.leiras ), javaslat: hkThaw( e.javaslat ),
                                       jegyzet: hkThaw( e.jegyzet ), meres: e.meres ? lines( e.meres ) : null } ) ).concat( [ { jegyzet: note } ] );
@@ -2320,7 +2468,7 @@ function hkDiscard( candidate, keep )
 
 function hkCompute( step, variant, state, source )
 {
-   let result = { win: hkClone( source, "HK_munka" ), stars: state.stars, stretch: state.stretch, dualband: state.dualband, late: state.late, dust: state.dust };
+   let result = { win: hkClone( source, "HK_munka" ), stars: state.stars, stretch: state.stretch, dualband: state.dualband, late: state.late, dust: state.dust, starK: state.starK };
    try
    {
       variant.run( result.win, state, result );
@@ -2543,7 +2691,7 @@ function hkRunStep( i, state, canBack, area )
       variants = usable;
       suggestion = step.suggest( M, state, variants, results );
       suggestion.index = Math.min( suggestion.index, variants.length - 1 );
-      figures = hkPrintFigures( () => step.meres ? step.meres( variants ) : step.adat ? hkFigures( step.adat, variants.map( v => v.nev ), [ { cim: "", images: results.map( r => r.win.mainView.image ) } ],
+      figures = hkPrintFigures( () => step.meres ? step.meres( variants, results ) : step.adat ? hkFigures( step.adat, variants.map( v => v.nev ), [ { cim: "", images: results.map( r => r.win.mainView.image ) } ],
                                                                  { M: M, image: state.win.mainView.image, base: state.win.mainView.image } ) : null );
 
       // Mire ment el az idő? Ebből látszik, ha egy lépés lassú.
@@ -2602,9 +2750,10 @@ function hkRunStep( i, state, canBack, area )
       dualband: picked.dualband,
       late: picked.late,
       dust: picked.dust,
+      starK: picked.starK,
       linear: state.linear && !step.stretches,
-      starless: step.needsStars ? state.win : null,
-      starsBack: !!step.needsStars,
+      starless: step.needsStars ? state.win : state.starless,
+      starsBack: !!step.needsStars || !!state.starsBack,
       log: state.log.concat( [ choice.index == suggestion.index
                                ? L( "%1: %2 (javasolt)", "%1: %2 (recommended)", step.nev, variants[choice.index].nev )
                                : L( "%1: %2", "%1: %2", step.nev, variants[choice.index].nev ) ] ),

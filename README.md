@@ -18,7 +18,7 @@ PixInsight scriptek, amelyek lépésről lépésre végigvezetnek egy kép kidol
 
 Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket javasolja, és leírja, miért. Te választasz, a script megy tovább.
 
-> **Tesztváltozat.** Valódi képen a mono scriptet eddig két H-alfa felvételen (Sh2-114 és NGC 7822; 254/1200 Newton, ASI1600MM), az OSC scriptet négy ködfelvételen, köztük az IC 1795-ön, az M42-n és az NGC 6960-on, a többcsatornás scriptet hét célponton (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 és NGC 7822) próbáltuk. Az LRGB script valódi képen még nem futott, csak szimulált képeken; a megállás és folytatás eddig a mono és az OSC scriptben van valódi képen kipróbálva. Az eredeti képhez a scriptek nem nyúlnak.
+> **Tesztváltozat.** Valódi képen a mono scriptet eddig két H-alfa felvételen (Sh2-114 és NGC 7822; 254/1200 Newton, ASI1600MM), az OSC scriptet öt ködfelvételen, köztük az IC 1795-ön, az M42-n, az NGC 6960-on és az NGC 7023-on, a többcsatornás scriptet hét célponton (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 és NGC 7822) próbáltuk. Az LRGB script valódi képen még nem futott, csak szimulált képeken; a megállás és folytatás eddig a mono és az OSC scriptben van valódi képen kipróbálva. Az eredeti képhez a scriptek nem nyúlnak.
 
 ### Ami kell hozzá
 
@@ -89,13 +89,17 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 | 11 | Porfelhők kiemelése | CurvesTransformation |
 | 12 | Helyi kontraszt | LocalHistogramEqualization |
 | 13 | Végső kontraszt | CurvesTransformation |
-| 14 | Telítettség | CurvesTransformation |
-| 15 | Utolsó zajszűrés | NoiseXTerminator |
-| 16 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
+| 14 | Elszíneződés | SCNR, Invert |
+| 15 | Telítettség | CurvesTransformation |
+| 16 | Utolsó zajszűrés | NoiseXTerminator |
+| 17 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
+| 18 | Csillagok színe | CurvesTransformation, PixelMath |
 
 **Színkalibráció:** az SPCC szélessávú és kétsávos (H-alfa + OIII) módban is lefut, és a script megméri, melyik illik jobban a csillagokhoz. Fényszennyezés-szűrővel (CLS, IDAS) készült képhez a szélessávú való, még ha a kétsávos szórása kisebb is; ha a szélessávú illesztés is jó, a script azt ajánlja. Ha a kép asztrometriai megoldása hibás, az SPCC eredményét elveti, és az ImageSolver újrafuttatását kéri. A szélessávú mód Sony színes szenzorral számol; más szenzorhoz a fájl elején a `spccSzurok` sort kell átírni.
 
-**Háttér:** három változat közül választhatsz: egyenletes lejtés, ívelt átmenet (ha a sarkok világosabbak a kép közepénél) és teljes. A script a sarkok mért fényessége alapján ajánl. Egyenetlen háttérnél a nyújtásban és a porfelhők kiemelésében is óvatosabbat javasol.
+**Háttér:** három változat közül választhatsz: egyenletes lejtés, ívelt átmenet (ha a sarkok világosabbak a kép közepénél) és teljes. A script a sarkok és a szélek mért fényessége alapján ajánl. Egyenetlen háttérnél a nyújtásban és a porfelhők kiemelésében is óvatosabbat javasol.
+
+**Színek:** az „Elszíneződés” lépés a nyújtás után előjött zöldes és lilás foltokat veszi ki, a telítés előtt. Vörös vagy kékeszöld ködnél a script a változatlant ajánlja, mert a köd színe is elveszne. A „Csillagok színe” a nyújtástól kifehéredett csillagoknak ad élénkebb színt, a köd közben nem változik.
 
 ### Az LRGB script lépései
 
@@ -228,7 +232,7 @@ PixInsight scripts that guide you step by step through processing an image:
 
 At each step it shows 2–5 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
 
-> **Test version.** On real data, the mono script has so far been tried on two H-alpha images (Sh2-114 and NGC 7822; 10" f/4.7 Newtonian, ASI1600MM), the OSC script on four nebula images, including IC 1795, M42 and NGC 6960, and the multichannel script on seven targets (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 and NGC 7822). The LRGB script has not been run on real data yet, only on simulated images; pausing and continuing has so far been tried on real data in the mono and OSC scripts only. The scripts never modify your original image.
+> **Test version.** On real data, the mono script has so far been tried on two H-alpha images (Sh2-114 and NGC 7822; 10" f/4.7 Newtonian, ASI1600MM), the OSC script on five nebula images, including IC 1795, M42, NGC 6960 and NGC 7023, and the multichannel script on seven targets (Sh2-171, Sh2-114, IC 1396A, IC 1805, Sh2-173, NGC 6888 and NGC 7822). The LRGB script has not been run on real data yet, only on simulated images; pausing and continuing has so far been tried on real data in the mono and OSC scripts only. The scripts never modify your original image.
 
 ### Requirements
 
@@ -301,13 +305,17 @@ Save the finished image at the end, because the script does not save it.
 | 11 | Dust and faint detail | CurvesTransformation |
 | 12 | Local contrast | LocalHistogramEqualization |
 | 13 | Final contrast | CurvesTransformation |
-| 14 | Saturation | CurvesTransformation |
-| 15 | Final noise reduction | NoiseXTerminator |
-| 16 | Star recombination | HistogramTransformation, SCNR, PixelMath |
+| 14 | Color cast | SCNR, Invert |
+| 15 | Saturation | CurvesTransformation |
+| 16 | Final noise reduction | NoiseXTerminator |
+| 17 | Star recombination | HistogramTransformation, SCNR, PixelMath |
+| 18 | Star color | CurvesTransformation, PixelMath |
 
 **Color calibration:** SPCC runs in both broadband and dual-band (H-alpha + OIII) mode, and the script measures which one fits the stars better. Images taken with a light pollution filter (CLS, IDAS) need the broadband mode even if the dual-band scatter is lower; if the broadband fit is good as well, the script recommends that one. If the astrometric solution of the image is wrong, it rejects the SPCC result and asks you to run ImageSolver again. Broadband mode assumes a Sony color sensor; for other sensors, edit the `spccSzurok` line at the top of the file.
 
-**Gradient removal:** there are three variants: even slope, curved gradient (when the corners are brighter than the middle of the image) and full. The recommendation is based on the measured brightness of the corners. If the background is uneven, the script also recommends a more careful choice for the stretch and for the dust step.
+**Gradient removal:** there are three variants: even slope, curved gradient (when the corners are brighter than the middle of the image) and full. The recommendation is based on the measured brightness of the corners and edges. If the background is uneven, the script also recommends a more careful choice for the stretch and for the dust step.
+
+**Colors:** the “Color cast” step removes greenish and purplish patches that show up after the stretch, before saturation. For red or teal nebulae the script recommends leaving the image unchanged, because the color of the nebula would be lost too. “Star color” gives stars whitened by the stretch stronger colors, while the nebula stays the same.
 
 ### Steps of the LRGB script
 
