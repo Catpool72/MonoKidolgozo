@@ -22,7 +22,7 @@
 #feature-info  Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided OSC Processing";
-var HK_VERSION = "1.19";
+var HK_VERSION = "1.20";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -125,6 +125,7 @@ var HK = {
    spccJo:   0.15,                   // ekkora szórásig a szélessávú illesztés is jó
    egyenetlen: 0.08,                 // nyújtott kép: ekkora különbség a sarkok közt már egyenetlen háttér
    szinfolt: 0.05,                   // ekkora zöldes vagy lilás rész már zavaró
+   foltos:   0.008,                  // színfoltok a háttérben: efölött a por kiemelése és az erősebb telítés foltossá teszi a képet
    fenyesmag: 0.65,                  // ennél fényesebb nagy folt a nyújtás után már kifakul
    elszin:   [ 0.80, 0.70 ],         // elszíneződés kivétele: SCNR mértéke a zöldre és a lilára
    csillagszin: [ 0.62, 0.74 ],      // csillagok telítettsége: a görbe közepe (0,50) ide emelkedik
@@ -627,6 +628,34 @@ function hkCast( M )
             red: part( c => c[0] - Math.max( c[1], c[2] ) > 0.06 ) > 0.03 };
 }
 
+// Mennyire foltos a háttér színe? A sötétebb mezők színe mennyire tér el a környezetükétől (kékes és barnás,
+// illetve zöldes és lilás irányban). A nagy területen egyforma szín, például egy porfelhőé, nem számít foltnak.
+function hkColorPatches( M )
+{
+   if ( M.grids.length < 3 )
+      return 0;
+   let n = M.grids[0].length, G = Math.sqrt( n ), sum = M.grids[0].map( ( q, i ) => q + M.grids[1][i] + M.grids[2][i] );
+   let limit = hkQuantile( hkSort( sum.slice() ), 0.7 ), total = 0;
+   for ( let f of [ i => M.grids[0][i] - M.grids[2][i], i => M.grids[1][i] - ( M.grids[0][i] + M.grids[2][i] )/2 ] )
+   {
+      let d = [];
+      for ( let y = 1; y < G - 1; ++y )
+         for ( let x = 1; x < G - 1; ++x )
+         {
+            let i = y*G + x, near = [];
+            if ( sum[i] > limit )
+               continue;
+            for ( let b = Math.max( 0, y - 2 ); b <= Math.min( G - 1, y + 2 ); ++b )
+               for ( let a = Math.max( 0, x - 2 ); a <= Math.min( G - 1, x + 2 ); ++a )
+                  near.push( f( b*G + a ) );
+            d.push( Math.abs( f( i ) - hkQuantile( hkSort( near ), 0.5 ) ) );
+         }
+      let v = d.length ? d.reduce( ( a, b ) => a + b, 0 )/d.length : 0;
+      total += v*v;
+   }
+   return Math.sqrt( total );
+}
+
 // Nagyon megnőttek a színfoltok?
 function hkMoreCast( before, after )
 {
@@ -867,8 +896,8 @@ function hkFigures( kind, names, sets, info )
    case "szin":
       {
          let M = images.map( hkMeasure );
-         return table( () => [ L( "színesség", "color" ), L( "zöldes", "green" ), L( "lilás", "purple" ), L( "sarkok eltérése", "corner diff." ) ],
-                       [ M.map( m => hundred( hkChroma( m ) ) ), M.map( m => pc( m.green ) ), M.map( m => pc( m.magenta ) ), M.map( m => hundred( hkCornerColor( m ) ) ) ] );
+         return table( () => [ L( "színesség", "color" ), L( "zöldes", "green" ), L( "lilás", "purple" ), L( "sarkok", "corners" ), L( "színfolt", "patches" ) ],
+                       [ M.map( m => hundred( hkChroma( m ) ) ), M.map( m => pc( m.green ) ), M.map( m => pc( m.magenta ) ), M.map( m => hundred( hkCornerColor( m ) ) ), M.map( m => ( 1000*hkColorPatches( m ) ).toFixed( 1 ) ) ] );
       }
    case "zold":
       return table( () => [ L( "zöldes rész", "greenish part" ) ], [ images.map( q => pc( hkMeasure( q ).green ) ) ] );
@@ -1296,6 +1325,8 @@ var hkSteps = [
       ? { index: 0, miert: L( "kétsávos szűrővel a por alig látszik, itt inkább csak a háttér világosodna", "dust is hardly visible through a dual-band filter; this would mostly brighten the background" ) }
       : ( hkUneven( M ) > HK.egyenetlen )
       ? { index: 0, miert: L( "a háttér nem egyenletes, és ez a görbe a sarkokat és a foltokat jobban felhozná, mint a ködöt. Ha valódi porfelhők vannak a képen, próbáld az enyhét", "the background is uneven, and this curve would bring up the corners and patches more than the nebula. If there are real dust clouds in the image, try the mild one" ) }
+      : ( hkColorPatches( hkMeasure( results[1].win.mainView.image ) ) > HK.foltos )
+      ? { index: 0, miert: L( "kevés a jel, a háttér színe foltos (%1), és a kiemelés ezt is felerősítené. Ha a por fontosabb, válaszd az enyhét", "the signal is weak and the background color is patchy (%1), which this step would make stronger too. If the dust matters more, choose the mild one", ( 1000*hkColorPatches( M ) ).toFixed( 1 ) ) }
       : hkMoreCast( M, hkMeasure( results[2].win.mainView.image ) )
       ? { index: 1, miert: L( "van por a képen, de az erős kiemelés a zöldes vagy lilás színfoltokat is nagyon felhozná. Az elszíneződést egy későbbi lépés veszi ki", "there is dust in the image, but the strong variant would also bring up greenish or purplish color patches a lot. A later step removes the color cast" ) }
       : { index: 2, miert: L( "szélessávú képnél így látszanak jól a porfelhők. Ha nincs por a képen, vagy zajos a háttér, válaszd a változatlant", "in broadband images this makes the dust clouds show well. If there is no dust in the image or the background is noisy, choose unchanged" ) }
@@ -1396,8 +1427,8 @@ var hkSteps = [
       } ) ) ),
    suggest: ( M, state, variants, results ) => {
       let A = hkMeasure( results[2].win.mainView.image ), c = hkCast( A );
-      if ( c.green + c.purple < HK.szinfolt && A.magenta < HK.szinfolt && hkChroma( A ) < 0.03 )
-         return { index: 2, miert: L( "halványak a színek, és az erősebb telítés sem hoz fel zöldes vagy lilás foltokat", "the colors are pale, and even the stronger saturation does not bring up greenish or purplish patches" ) };
+      if ( c.green + c.purple < HK.szinfolt && A.magenta < HK.szinfolt && hkChroma( A ) < 0.03 && hkColorPatches( A ) < HK.foltos )
+         return { index: 2, miert: L( "halványak a színek, és az erősebb telítés sem teszi foltossá a hátteret", "the colors are pale, and even the stronger saturation does not make the background patchy" ) };
       return { index: 1, miert: L( "a nyújtás kifakítja a színeket, ez visszahozza őket, és még természetes marad", "the stretch washes out the colors; this brings them back and still looks natural" ) };
    }
 },
