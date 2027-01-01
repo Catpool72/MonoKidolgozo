@@ -22,7 +22,7 @@
 #feature-info  Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided OSC Processing";
-var HK_VERSION = "1.26";
+var HK_VERSION = "1.27";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -131,6 +131,8 @@ var HK = {
    hattertelites: [ 0.50, 0.25, 0.05 ],   // háttér maszkkal: ennyi részére csökken a háttér színessége
    maszk:    [ 1.5, 5 ],             // a maszk a háttérzaj ennyiszeresénél kezdődik, illetve teljes
    maszkSimit: [ 5, 10 ],            // a maszk elmosása (StdDev) a küszöb előtt és után
+   gyengezold: [ 0.003, 0.04 ],      // ennyivel zöldebb mező már zöldes; a kép ekkora részétől a lilával együtt a zöldet is ki kell venni
+   szinmaszk: { simit: [ 0.009, 0.006 ], hatar: [ 0.016, 0.042 ], marad: [ 0.50, 0.20 ] },   // színesség szerinti maszk: simítás a kép méretéhez képest; ennél gyengébb szín folt, ennél erősebb valódi szín; a folt színéből ennyi marad
    hatterfolt: 0.004,                // ekkora színeltéréstől zavaró a háttér foltossága
    kitolt:   0.35,                   // a célpont ennyi részt tölt ki: alig van valódi háttér
    derenges: 0.16,                   // a kép ekkora részén van halvány átmenet: ez por vagy halvány köd is lehet
@@ -648,6 +650,16 @@ function hkCast( M )
             purple: part( c => { let p = Math.min( c[0], c[2] ) - c[1]; return p > 0.015 && Math.abs( c[0] - c[2] ) < 1.5*p; } ),
             teal: v.filter( ( c, i ) => sum[i] >= high && green( c ) > 0.012 ).length/( 0.15*n ) > 0.15,
             red: part( c => c[0] - Math.max( c[1], c[2] ) > 0.06 ) > 0.03 };
+}
+
+// A kép mekkora része enyhén zöldes? Itt elég, ha a zöld a legerősebb csatorna.
+function hkWeakGreen( M )
+{
+   let g = M.grids, n = g[0].length, part = 0;
+   for ( let i = 0; i < n; ++i )
+      if ( g[1][i] - Math.max( g[0][i], g[2][i] ) > HK.gyengezold[0] )
+         ++part;
+   return part/n;
 }
 
 // Mennyire foltos a háttér színe? A sötétebb mezők színe mennyire tér el a környezetükétől (kékes és barnás,
@@ -1430,11 +1442,11 @@ var hkSteps = [
    mit: L( "SCNR: kiveszi a zöldes és lilás árnyalatot, mielőtt a telítés felerősítené. A „Lila a halvány részekről” egy fényességmaszkkal megvédi a fényes részeket, például a galaxisok rózsaszín csomóit. Vörös vagy kékeszöld ködnél ez a lépés a köd színét is elvinné.",
            "SCNR: removes the greenish and purplish tint before saturation makes it stronger. “Purple, faint parts” protects the bright parts with a brightness mask, such as the pink regions of galaxies. In a red or teal nebula this step would also take away the color of the nebula." ),
    meres: ( variants, results ) => {
-      let c = results.map( r => hkCast( hkMeasure( r.win.mainView.image ) ) ), a = variants.map( v => v.lila ), pc = v => ( 100*v ).toFixed( 1 ) + "%";
+      let z = results.map( r => hkWeakGreen( hkMeasure( r.win.mainView.image ) ) ), a = variants.map( v => v.lila ), pc = v => ( 100*v ).toFixed( 1 ) + "%";
       if ( a.some( q => !q ) )
          return null;
       return () => hkTable( [ L( "zöldes", "green" ), L( "halvány lila", "faint purple" ), L( "fényes lila", "bright purple" ), L( "csomók", "pink" ) ],
-                            variants.map( ( v, i ) => [ ( i + 1 ) + ". " + v.nev, pc( c[i].green ), pc( a[i].halvany ), pc( a[i].fenyes ), a[0].csomok > HK.gyengelila[3] ? ( 100*a[i].csomok/a[0].csomok ).toFixed( 0 ) + "%" : "-" ] ) );
+                            variants.map( ( v, i ) => [ ( i + 1 ) + ". " + v.nev, pc( z[i] ), pc( a[i].halvany ), pc( a[i].fenyes ), a[0].csomok > HK.gyengelila[3] ? ( 100*a[i].csomok/a[0].csomok ).toFixed( 0 ) + "%" : "-" ] ) );
    },
    variants: () => {
       let green = win => hkSCNR( win, HK.elszin[0] ), purple = win => hkRemovePurple( win, HK.elszin[1] );
@@ -1460,7 +1472,7 @@ var hkSteps = [
                } ),
                make( L( "Lila a halvány részekről", "Purple, faint parts" ), L( "A fényes részek maradnak.", "Bright parts stay." ), hkFaintPurple ) ];
    },
-   suggest: ( M, state, variants ) => {
+   suggest: ( M, state, variants, results ) => {
       let c = hkCast( M ), a = variants[0].lila, green = c.green > HK.szinfolt, purple = c.purple > HK.szinfolt, weak = a.halvany > HK.gyengelila[1];
       if ( !green && !purple && !weak )
          return { index: 0, miert: L( "nincs számottevő zöldes vagy lilás árnyalat", "there is no significant greenish or purplish tint" ) };
@@ -1469,6 +1481,9 @@ var hkSteps = [
       if ( green )
          return { index: purple ? 3 : 1,
                   miert: L( "a kép %1%-a zöldes, %2%-a lilás, és a telítés ezt tovább erősítené", "%1% of the image is greenish and %2% purplish, and saturation would make this stronger", ( 100*c.green ).toFixed( 0 ), ( 100*c.purple ).toFixed( 0 ) ) };
+      let rest = c.teal || !results[2] ? 0 : hkWeakGreen( hkMeasure( results[2].win.mainView.image ) );
+      if ( rest > HK.gyengezold[1] && ( a.fenyes > HK.gyengelila[2] || a.csomok <= HK.gyengelila[3] ) )
+         return { index: 3, miert: L( "a kép %1%-a lilás, és a lila kivétele után %2%-a enyhén zöldes maradna. Ez mindkettőt kiveszi", "%1% of the image is purplish, and after removing the purple %2% would stay slightly greenish. This removes both", ( 100*( a.halvany + a.fenyes ) ).toFixed( 0 ), ( 100*rest ).toFixed( 0 ) ) };
       if ( a.fenyes > HK.gyengelila[2] )
          return { index: 2, miert: L( "a kép %1%-a a halvány, további %2%-a a fényes részeken lilás, ezért az egész képről érdemes kivenni. Ha galaxist fotóztál, nézd meg az utolsót is", "%1% of the image is purplish in the faint parts and another %2% in the bright parts, so it is worth removing everywhere. For a galaxy, look at the last one too", ( 100*a.halvany ).toFixed( 0 ), ( 100*a.fenyes ).toFixed( 0 ) ) };
       // Rózsaszín nélkül nincs mit védeni, és a maszk miatt a fényes részek lilásabbak maradnának a halványaknál.
@@ -1503,14 +1518,14 @@ var hkSteps = [
 },
 {
    nev: L( "Háttér színe maszkkal", "Background color with a mask" ),
-   mit: L( "Egy maszk védi a ködöt vagy a galaxist, és csak a háttér színessége csökken, így eltűnnek a színfoltjai. A maszk a kép fényességéből készül. A leválasztott csillagokat nem érinti. A halvány por színét is elveheti, ezért poros ködnél inkább hagyd ki.",
-           "A mask protects the nebula or galaxy, and only the background loses color, so its color patches disappear. The mask is made from the brightness of the image. Separated stars are not affected. It may also take away the color of faint dust, so skip it for dusty nebulae." ),
+   mit: L( "Egy maszk védi a ködöt vagy a galaxist, és csak a háttér színessége csökken, így eltűnnek a színfoltjai. Az első három változat maszkja a fényesség szerint készül, sötét hátterű képhez. A „Gyenge színek” ott veszi vissza a színt, ahol az gyenge, ezért poros, képet kitöltő ködnél is használható. A leválasztott csillagokat nem érinti.",
+           "A mask protects the nebula or galaxy, and only the background loses color, so its color patches disappear. The mask of the first three variants follows brightness, for images with a dark background. “Weak colors” reduces color where it is weak, so it also works for dusty nebulae that fill the frame. Separated stars are not affected." ),
    meres: variants => {
       let a = variants.map( v => v.szinek );
       if ( a.some( c => !c ) )
          return null;
-      return () => hkTable( [ L( "háttér színfoltjai", "background color patches" ), L( "a célpont színe", "color of the target" ) ],
-                            variants.map( ( v, i ) => [ ( i + 1 ) + ". " + v.nev, ( 100*a[i].hatter ).toFixed( 2 ), a[0].targy > 0 ? ( 100*a[i].targy/a[0].targy ).toFixed( 0 ) + "%" : "-" ] ) )
+      return () => hkTable( [ L( "halvány foltok", "faint patches" ), L( "célpont színe", "target color" ), L( "fényes rész színe", "bright color" ) ],
+                            variants.map( ( v, i ) => [ ( i + 1 ) + ". " + v.nev, ( 100*a[i].folt ).toFixed( 1 ) + "%" ].concat( [ "targy", "fenyes" ].map( k => a[0][k] > 0 ? ( 100*a[i][k]/a[0][k] ).toFixed( 0 ) + "%" : "-" ) ) ) )
                     .concat( [ String( L( "Halvány átmenet a kép %1%-án.", "Faint transition on %1% of the image.", ( 100*a[0].derenges ).toFixed( 0 ) ) ) ] );
    },
    variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: function( win ) { this.szinek = hkMaskedBackground( win, 1 ); } } ].concat(
@@ -1518,8 +1533,15 @@ var hkSteps = [
          nev: [ L( "Enyhe", "Mild" ), L( "Közepes", "Medium" ), L( "Erős", "Strong" ) ][i] || L( "Változat %1", "Variant %1", i + 1 ),
          leiras: L( "A háttér színének %1%-a marad.", "Keeps %1% of the background color.", ( 100*y ).toFixed( 0 ) ),
          run: function( win ) { this.szinek = hkMaskedBackground( win, y ); }
+      } ) ) ).concat( HK.szinmaszk.marad.map( ( y, i ) => ( {
+         nev: i == 0 ? L( "Gyenge színek, enyhe", "Weak colors, mild" ) : L( "Gyenge színek, erős", "Weak colors, strong" ),
+         leiras: i == 0 ? L( "A gyenge színek %1%-a marad.", "Keeps %1% of weak colors.", ( 100*y ).toFixed( 0 ) )
+                        : L( "%1% marad. Az élénkebb foltok kitűnhetnek.", "Keeps %1%. Vivid patches may stand out.", ( 100*y ).toFixed( 0 ) ),
+         run: function( win ) { this.szinek = hkMaskedBackground( win, y, true ); }
       } ) ) ),
-   suggest: ( M, state, variants ) => state.dust
+   suggest: ( M, state, variants ) => variants[0].szinek.folt >= HK.foltos && variants[4].szinek.folt < 0.85*variants[0].szinek.folt && ( state.dust || hkFilled( M ) > HK.kitolt || variants[0].szinek.derenges > HK.derenges )
+      ? { index: 4, miert: L( "a halvány részek színe foltos (%1%), a fényesség szerinti maszk pedig itt a por színét vinné el, vagy alig érné el a foltokat. Ez csak a gyenge színeket tompítja. Ha a halvány por színe fontosabb, válaszd a változatlant", "the color of the faint parts is patchy (%1%), and the brightness mask would take away the color of the dust or hardly reach the patches here. This only softens weak colors. If the color of faint dust matters more, choose the unchanged one", ( 100*variants[0].szinek.folt ).toFixed( 1 ) ) }
+      : state.dust
       ? { index: 0, miert: L( "korábban kiemelted a port, ez pedig a színét venné el", "you brought out the dust earlier, and this would take away its color" ) }
       : hkFilled( M ) > HK.kitolt
       ? { index: 0, miert: L( "a célpont a kép nagy részét kitölti, így alig van valódi háttér, és a halvány részek színe veszne el", "the target fills much of the frame, so there is hardly any real background, and faint parts would lose their color" ) }
@@ -1724,26 +1746,62 @@ function hkObjectMask( win )
 
 // A kép háttere a maszkon kívül ennyi részére veszíti el a színét; keep = 1: csak mérés.
 // A visszaadott érték: { hatter: a háttér színeltérése, targy: a célpont színessége, derenges: a halvány átmenet aránya }.
-function hkMaskedBackground( win, keep )
+function hkMaskedBackground( win, keep, byColor )
 {
-   let mask = hkObjectMask( win ), pale = null;
+   let mask = hkObjectMask( win ), bright = hkBrightMask( win ), pale = null, own = null;
    try
    {
       if ( keep < 1 )
       {
+         if ( byColor )
+            own = hkColorMask( win );
          pale = hkClone( win, "HK_halvany" );
          let P = new CurvesTransformation;
          P.S = [ [ 0, 0 ], [ 1, keep ] ];
          hkExecute( P, pale );
-         let m = mask.mainView.id + "[0]";
+         let m = ( own || mask ).mainView.id + "[0]";
          hkPixelMath( win, win.mainView.id + "*" + m + " + " + pale.mainView.id + "*(1 - " + m + ")" );
       }
-      return Object.assign( hkMaskColors( win.mainView.image, mask.mainView.image ), { derenges: hkMaskFaint( mask.mainView.image ) } );
+      return Object.assign( hkMaskColors( win.mainView.image, mask.mainView.image ),
+                            { derenges: hkMaskFaint( mask.mainView.image ), folt: hkColorPatches( hkMeasure( win.mainView.image ) ),
+                              fenyes: hkMaskColors( win.mainView.image, bright.mainView.image ).targy } );
    }
    finally
    {
       hkClose( pale );
+      hkClose( own );
+      hkClose( bright );
       hkClose( mask );
+   }
+}
+
+// Maszk a kép színessége szerint: ahol a simított szín erős (köd, barna por) vagy a kép fényes, ott fehér,
+// ahol gyenge, ott a háttér színfoltjai vannak, és fekete.
+function hkColorMask( win )
+{
+   let img = win.mainView.image, side = Math.min( img.width, img.height ), q = HK.szinmaszk, soft = null, bright = null;
+   let K = new ImageWindow( img.width, img.height, 1, 32, true, false, "HK_szinmaszk" );
+   hkWindows.push( K );
+   try
+   {
+      soft = hkClone( win, "HK_simitott" );
+      hkBlur( soft, Math.max( 2, q.simit[0]*side ) );
+      bright = hkBrightMask( win );
+      let c = soft.mainView.id, k = K.mainView.id, ch = "(" + c + "[0], " + c + "[1], " + c + "[2])";
+      hkPixelMath( K, "max" + ch + " - min" + ch );
+      hkBlur( K, Math.max( 2, q.simit[1]*side ) );
+      hkPixelMath( K, "max(" + bright.mainView.id + ", min(1, max(0, (" + k + " - " + q.hatar[0].toFixed( 6 ) + ")/" + ( q.hatar[1] - q.hatar[0] ).toFixed( 6 ) + ")))" );
+      return K;
+   }
+   catch ( e )
+   {
+      hkClose( K );
+      throw e;
+   }
+   finally
+   {
+      hkClose( soft );
+      hkClose( bright );
    }
 }
 
@@ -2106,7 +2164,7 @@ class HKPanel extends Frame
       this.shared = shared;
       this.cache = null;
       this.cacheScale = 0;
-      this.setScaledMinSize( 230, 300 );   // öt változat is kiférjen egymás mellé
+      this.setScaledMinSize( 190, 180 );   // hat változat is kiférjen egymás mellé
 
       this.onPaint = () => this.paint();
       this.onResize = () => this.update();
@@ -2205,6 +2263,40 @@ class HKPanel extends Frame
          this.cache.clear();
       this.cache = null;
    }
+}
+
+// Az ablak a képernyő bal felső sarkából indul, és akkora, hogy a képek kitöltsék a helyüket, üres keret nélkül.
+// Először a lehető legnagyobb; megjelenéskor, a valódi méretek ismeretében a felesleges része lekerül.
+function hkFitWindow( dialog, panels, bitmap )
+{
+   let screen = dialog.availableScreenRect, known = screen && screen.width > 800 && screen.height > 600, k = dialog.displayPixelRatio || 1, done = false;
+   // Alul marad hely a konzolnak.
+   if ( known )
+      dialog.resize( Math.round( 0.99*screen.width ), Math.round( 0.86*screen.height ) );
+   else
+      dialog.resize( Math.round( 1280*k ), Math.round( 760*k ) );
+   dialog.onShow = () => {
+      if ( done )
+         return;
+      done = true;
+      try
+      {
+         let n = panels.length, w = panels[0].width, h = panels[0].height, ratio = bitmap.width/bitmap.height;
+         if ( w > 0 && h > 0 && ratio > 0 )
+         {
+            let extraW = Math.floor( n*( w - h*ratio ) ), extraH = Math.floor( h - w/ratio );
+            if ( extraH > 2 )
+               dialog.resize( dialog.width, dialog.height - extraH );
+            else if ( extraW > 2*n )
+               dialog.resize( dialog.width - extraW, dialog.height );
+         }
+         dialog.move( known ? screen.x0 : 0, known ? screen.y0 : 0 );
+      }
+      catch ( e )
+      {
+         console.warningln( "** " + L( "Az ablakot nem sikerült méretezni: %1", "Could not size the window: %1", e ) );
+      }
+   };
 }
 
 // Rövid súgó és a projekt oldala.
@@ -2361,19 +2453,12 @@ class HKDialog extends Dialog
       this.sizer.add( this.foot );
       this.sizer.add( buttons );
       this.adjustToContents();
-      if ( HKDialog.lastSize )
-         this.resize( HKDialog.lastSize[0], HKDialog.lastSize[1] );
-      else
-      {
-         let k = this.displayPixelRatio || 1;
-         this.resize( Math.round( 1280*k ), Math.round( 760*k ) );
-      }
+      hkFitWindow( this, this.panels, info.bitmaps[0] );
    }
 
    finish( choice )
    {
       this.choice = choice;
-      HKDialog.lastSize = [ this.width, this.height ];
       this.ok();
    }
 }
@@ -3305,7 +3390,7 @@ class HKAreaPanel extends HKPanel
    {
       super( parent, bitmap, { zoom: 0, cx: 0.5, cy: 0.5, refresh: () => {} } );
       this.area = area;
-      this.setScaledMinSize( 700, 480 );
+      this.setScaledMinSize( 400, 300 );
       let move = ( x, y ) => {
          let g = this.geometry(), limit = v => Math.min( 1, Math.max( 0, v ) );
          this.area = { x: limit( ( x - g.x )/g.w ), y: limit( ( y - g.y )/g.h ) };
@@ -3387,6 +3472,7 @@ class HKAreaDialog extends Dialog
       this.sizer.add( this.panel, 100 );
       this.sizer.add( buttons );
       this.adjustToContents();
+      hkFitWindow( this, [ this.panel ], bitmap );
    }
 }
 

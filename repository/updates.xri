@@ -5,40 +5,40 @@
       <p>https://github.com/Catpool72/MonoKidolgozo</p>
    </description>
    <platform os="all" arch="noarch" version="1.9.4:1.9.9">
-      <package fileName="202612312248-GuidedMonoProcessing.zip" sha1="b1f86241682f6a3dcfddaf1b94aee3c1bfad885a" type="script" releaseDate="202612312248">
-         <title>Guided Mono Processing 1.21</title>
+      <package fileName="202701010953-GuidedMonoProcessing.zip" sha1="ecc33871586abdd5ec6115aee9e7c8aa88bbd699" type="script" releaseDate="202701010953">
+         <title>Guided Mono Processing 1.22</title>
          <description>
             <p>Guided step-by-step processing of a linear mono image with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
-      <package fileName="202612312248-GuidedOSCProcessing.zip" sha1="ed52f752bc9e3be0dcc0ff73b613192b5e082c0c" type="script" releaseDate="202612312248">
-         <title>Guided OSC Processing 1.26</title>
+      <package fileName="202701010953-GuidedOSCProcessing.zip" sha1="93dec7df2a3f786047ee53e49f0d55b554ce2a4b" type="script" releaseDate="202701010953">
+         <title>Guided OSC Processing 1.27</title>
          <description>
             <p>Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
-      <package fileName="202612312248-GuidedLRGBProcessing.zip" sha1="242a051a4b52ddd7ad62c921b4a9f16a3c2de438" type="script" releaseDate="202612312248">
-         <title>Guided LRGB Processing 1.8</title>
+      <package fileName="202701010953-GuidedLRGBProcessing.zip" sha1="e312de317aa79d17df95cf2e05befe456a7a3c89" type="script" releaseDate="202701010953">
+         <title>Guided LRGB Processing 1.9</title>
          <description>
             <p>Guided step-by-step processing of linear mono LRGB masters with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
-      <package fileName="202612312248-GuidedMultichannelProcessing.zip" sha1="10dac8966b114a77fe7edb28eb52abc076ad0e9c" type="script" releaseDate="202612312248">
-         <title>Guided Multichannel Processing 1.28</title>
+      <package fileName="202701010953-GuidedMultichannelProcessing.zip" sha1="e4cbf8183b8d67f2738ead0e65b79138e1e3a7eb" type="script" releaseDate="202701010953">
+         <title>Guided Multichannel Processing 1.29</title>
          <description>
             <p>Guided step-by-step processing of linear narrowband masters (H-alpha, SII, OIII), with optional RGB stars. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
-      <package fileName="202612310649-GuidedStarRecombination.zip" sha1="936694b1121c71e3838dcca5d0fe26f4e73a20c3" type="script" releaseDate="202612310649">
-         <title>Guided Star Recombination 1.9</title>
+      <package fileName="202701010953-GuidedStarRecombination.zip" sha1="fb01eb44bf62f93ed7c905eac5e6159fa9bda43f" type="script" releaseDate="202701010953">
+         <title>Guided Star Recombination 1.10</title>
          <description>
             <p>Puts linear RGB stars back onto a finished starless image, with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>

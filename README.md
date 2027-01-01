@@ -18,7 +18,7 @@ PixInsight scriptek, amelyek lépésről lépésre végigvezetnek egy kép kidol
 
 Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket javasolja, és leírja, miért. Te választasz, a script megy tovább.
 
-> **Tesztváltozat.** Valódi képen a mono scriptet eddig két H-alfa felvételen (Sh2-114 és NGC 7822; 254/1200 Newton, ASI1600MM), az OSC scriptet hat felvételen, köztük az IC 1795-ön, az M42-n, az M45-ön, az NGC 6960-on és az NGC 7023-on, a többcsatornás scriptet nyolc célponton (Sh2-171, Sh2-114, Sh2-155, IC 1396A, IC 1805, Sh2-173, NGC 6888 és NGC 7822) próbáltuk. Az LRGB script valódi képen eddig egy galaxison, az M101-en futott. A megállás és folytatás az LRGB scriptben valódi képen még nincs kipróbálva. Az eredeti képhez a scriptek nem nyúlnak.
+> **Tesztváltozat.** Valódi képen a mono scriptet eddig két H-alfa felvételen (Sh2-114 és NGC 7822; 254/1200 Newton, ASI1600MM), az OSC scriptet hét felvételen, köztük az IC 1795-ön, az IC 2169-en, az M42-n, az M45-ön, az NGC 6960-on és az NGC 7023-on, a többcsatornás scriptet nyolc célponton (Sh2-171, Sh2-114, Sh2-155, IC 1396A, IC 1805, Sh2-173, NGC 6888 és NGC 7822) próbáltuk. Az LRGB script valódi képen eddig egy galaxison, az M101-en futott. A megállás és folytatás az LRGB scriptben valódi képen még nincs kipróbálva. Az eredeti képhez a scriptek nem nyúlnak.
 
 ### Ami kell hozzá
 
@@ -100,11 +100,15 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 
 **Háttér:** három változat közül választhatsz: egyenletes lejtés, ívelt átmenet (ha a sarkok világosabbak a kép közepénél) és teljes. A script a sarkok és a szélek mért fényessége alapján ajánl. Egyenetlen háttérnél a nyújtásban és a porfelhők kiemelésében is óvatosabbat javasol.
 
-**Színek:** az „Elszíneződés” lépés a nyújtás után előjött zöldes és lilás árnyalatot veszi ki, a telítés előtt. A gyenge lilát is észreveszi, amelyet a telítés erősítene fel. A „Lila a halvány részekről” egy fényességmaszkkal megvédi a fényes, rózsaszín részeket, például a galaxisok hidrogénes csomóit; ahol nincs ilyen, ott a script az egész képről való kivételt ajánlja, hogy az árnyalat egységes maradjon. Vörös vagy kékeszöld ködnél a script a változatlant ajánlja, mert a köd színe is elveszne. A script azt is méri, mennyire foltos a háttér színe a fényességéhez képest, és ha a porfelhők kiemelése vagy az erősebb telítés foltossá tenné, óvatosabb változatot ajánl. A „Csillagok színe” a nyújtástól kifehéredett csillagoknak ad élénkebb színt, és közben kiveszi belőlük a lila színhibát; a köd nem változik.
+**Színek:** az „Elszíneződés” lépés a nyújtás után előjött zöldes és lilás árnyalatot veszi ki, a telítés előtt. A gyenge lilát és zöldet is észreveszi, amelyet a telítés erősítene fel. A „Lila a halvány részekről” egy fényességmaszkkal megvédi a fényes, rózsaszín részeket, például a galaxisok hidrogénes csomóit; ahol nincs ilyen, ott a script az egész képről való kivételt ajánlja, hogy az árnyalat egységes maradjon. Vörös vagy kékeszöld ködnél a script a változatlant ajánlja, mert a köd színe is elveszne. A script azt is méri, mennyire foltos a háttér színe a fényességéhez képest, és ha a porfelhők kiemelése vagy az erősebb telítés foltossá tenné, óvatosabb változatot ajánl. A „Csillagok színe” a nyújtástól kifehéredett csillagoknak ad élénkebb színt, és közben kiveszi belőlük a lila színhibát; a köd nem változik.
 
 **Semleges háttér:** a nyújtás a kép sötét részeihez igazítja a három csatornát, nem a teljes kép közepes fényességéhez. Így akkor sem lesz színes a háttér, ha egy kék vagy vörös köd a kép nagy részét kitölti. Ha pontosabban szeretnéd, a zajszűrés előtt megállhatsz, és egy ködmentes preview-val magad is lefuttathatod a BackgroundNeutralizationt.
 
-**Háttér színe maszkkal:** a script a kép fényességéből maszkot készít, amely a célpontot védi, és csak a háttér színességét csökkenti. A leválasztott csillagokat nem érinti. Ha a célpont kitölti a képet, halvány derengés van körülötte, vagy korábban kiemelted a port, a script a változatlant ajánlja, mert a por színe is elveszhetne. Ha biztosan nincs por a háttérben, ilyenkor is érdemes megnézni a közepeset.
+**Háttér színe maszkkal:** egy maszk védi a célpontot, és csak a háttér színessége csökken. A leválasztott csillagokat nem érinti. Kétféle maszk közül választhatsz:
+- **Enyhe, Közepes, Erős:** a maszk a kép fényességéből készül. Sötét hátterű képhez való, például galaxishoz.
+- **Gyenge színek, enyhe és erős:** a maszk a színesség alapján dönt, és csak ott veszi vissza a színt, ahol az gyenge. Képet kitöltő, poros ködnél is használható. A halvány por színéből is elvesz valamennyit, az erős változatnál pedig a háttér élénkebb foltjai kitűnhetnek a szürke környezetből, ezért a script az enyhét ajánlja.
+
+Ha a háttér nem foltos, vagy egyik maszk sem segítene, a script a változatlant ajánlja.
 
 ### Az LRGB script lépései
 
@@ -205,7 +209,7 @@ A részletet egy éles mono kép adja (többnyire a H-alfa), a színt a kissé e
 
 ### Mindegyik scripthez
 
-Bármikor visszaléphetsz, és a nyújtáson (a többcsatornásnál a részletkép, a paletta és az egyesítés, az LRGB-nél az egyesítés lépésén is) kívül bármelyik lépést kihagyhatod. A képeket görgővel nagyíthatod, húzással mozgathatod, és mindegyik együtt mozog.
+Bármikor visszaléphetsz, és a nyújtáson (a többcsatornásnál a részletkép, a paletta és az egyesítés, az LRGB-nél az egyesítés lépésén is) kívül bármelyik lépést kihagyhatod. A képeket görgővel nagyíthatod, húzással mozgathatod, és mindegyik együtt mozog. Az ablak minden lépésnél a képernyőhöz és a képekhez igazodik; ha átméretezed, az csak arra a lépésre érvényes.
 
 Az élesítés és a zajszűrés változatai egy kivágaton készülnek, a kiválasztott a teljes képen fut le. A script előtte megkérdezi, a kép melyik részén próbálja ki a változatokat: kattints oda, ami érdekel. A **Másik részlet** gombbal később is válthatsz.
 
@@ -252,7 +256,7 @@ PixInsight scripts that guide you step by step through processing an image:
 
 At each step it shows 2–5 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
 
-> **Test version.** On real data, the mono script has so far been tried on two H-alpha images (Sh2-114 and NGC 7822; 10" f/4.7 Newtonian, ASI1600MM), the OSC script on six images, including IC 1795, M42, M45, NGC 6960 and NGC 7023, and the multichannel script on eight targets (Sh2-171, Sh2-114, Sh2-155, IC 1396A, IC 1805, Sh2-173, NGC 6888 and NGC 7822). The LRGB script has so far been run on one real target, the galaxy M101. Pausing and continuing has not been tried on real data in the LRGB script yet. The scripts never modify your original image.
+> **Test version.** On real data, the mono script has so far been tried on two H-alpha images (Sh2-114 and NGC 7822; 10" f/4.7 Newtonian, ASI1600MM), the OSC script on seven images, including IC 1795, IC 2169, M42, M45, NGC 6960 and NGC 7023, and the multichannel script on eight targets (Sh2-171, Sh2-114, Sh2-155, IC 1396A, IC 1805, Sh2-173, NGC 6888 and NGC 7822). The LRGB script has so far been run on one real target, the galaxy M101. Pausing and continuing has not been tried on real data in the LRGB script yet. The scripts never modify your original image.
 
 ### Requirements
 
@@ -336,11 +340,15 @@ Save the finished image at the end, because the script does not save it.
 
 **Gradient removal:** there are three variants: even slope, curved gradient (when the corners are brighter than the middle of the image) and full. The recommendation is based on the measured brightness of the corners and edges. If the background is uneven, the script also recommends a more careful choice for the stretch and for the dust step.
 
-**Colors:** the “Color cast” step removes the greenish and purplish tint that shows up after the stretch, before saturation. It also detects a weak purple tint that saturation would bring out. “Purple, faint parts” protects bright pink areas, such as the hydrogen regions of galaxies, with a brightness mask; where there are none, the script recommends removing it from the whole image, so that the hue stays uniform. For red or teal nebulae the script recommends leaving the image unchanged, because the color of the nebula would be lost too. The script also measures how patchy the background color is relative to its brightness, and recommends a gentler variant if bringing out the dust or the stronger saturation would make it patchy. “Star color” gives stars whitened by the stretch stronger colors and removes their purple cast, while the nebula stays the same.
+**Colors:** the “Color cast” step removes the greenish and purplish tint that shows up after the stretch, before saturation. It also detects a weak purple or green tint that saturation would bring out. “Purple, faint parts” protects bright pink areas, such as the hydrogen regions of galaxies, with a brightness mask; where there are none, the script recommends removing it from the whole image, so that the hue stays uniform. For red or teal nebulae the script recommends leaving the image unchanged, because the color of the nebula would be lost too. The script also measures how patchy the background color is relative to its brightness, and recommends a gentler variant if bringing out the dust or the stronger saturation would make it patchy. “Star color” gives stars whitened by the stretch stronger colors and removes their purple cast, while the nebula stays the same.
 
 **Neutral background:** the stretch aligns the three channels to the dark parts of the image, not to the median of the whole image. The background stays neutral even if a blue or red nebula fills much of the frame. For more control, you can pause before the noise reduction and run BackgroundNeutralization yourself with a preview on an area without nebulosity.
 
-**Background color with a mask:** the script makes a mask from the brightness of the image. It protects the target, and only the background loses color. Separated stars are not affected. If the target fills the frame, if there is a faint glow around it, or if you brought out the dust earlier, the script recommends leaving the image unchanged, because the color of the dust could be lost too. If you are sure there is no dust in the background, the medium variant is still worth a look.
+**Background color with a mask:** a mask protects the target, and only the background loses color. Separated stars are not affected. There are two kinds of masks:
+- **Mild, Medium, Strong:** the mask is made from the brightness of the image. Use it for images with a dark background, such as galaxies.
+- **Weak colors, mild and strong:** the mask follows color and only reduces it where it is weak. It also works for dusty nebulae that fill the frame. It takes some color from faint dust as well, and with the strong variant the more vivid patches of the background may stand out from the gray around them, so the script recommends the mild one.
+
+If the background is not patchy, or neither mask would help, the script recommends leaving the image unchanged.
 
 ### Steps of the LRGB script
 
@@ -441,7 +449,7 @@ A sharp mono image (usually H-alpha) provides the detail, slightly blurred chann
 
 ### All scripts
 
-You can go back at any time and skip any step except the stretch (in the multichannel script, also except the detail image, palette and combination steps; in the LRGB script, the combination step). Zoom with the mouse wheel and drag to pan; all variants move together. The sharpening and noise reduction variants are computed on a crop, and the one you choose is then applied to the full image. The script first asks which part of the image to use for the preview: click the area you are interested in. You can change it later with the **Another area** button.
+You can go back at any time and skip any step except the stretch (in the multichannel script, also except the detail image, palette and combination steps; in the LRGB script, the combination step). Zoom with the mouse wheel and drag to pan; all variants move together. In every step the window adapts to your screen and to the images; if you resize it, that applies to that step only. The sharpening and noise reduction variants are computed on a crop, and the one you choose is then applied to the full image. The script first asks which part of the image to use for the preview: click the area you are interested in. You can change it later with the **Another area** button.
 
 **Very bright star:** if there is one in the image, the script recommends “Star correction only” in the sharpening step and sharpens the nebula separately after star removal. This makes it less likely that a ring is left where the star was.
 

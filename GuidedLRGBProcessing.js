@@ -23,7 +23,7 @@
 #feature-info  Guided step-by-step processing of linear mono LRGB masters with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided LRGB Processing";
-var HK_VERSION = "1.8";
+var HK_VERSION = "1.9";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -2486,7 +2486,7 @@ class HKPanel extends Frame
       this.shared = shared;
       this.cache = null;
       this.cacheScale = 0;
-      this.setScaledMinSize( 230, 300 );   // öt változat is kiférjen egymás mellé
+      this.setScaledMinSize( 190, 180 );   // hat változat is kiférjen egymás mellé
 
       this.onPaint = () => this.paint();
       this.onResize = () => this.update();
@@ -2585,6 +2585,40 @@ class HKPanel extends Frame
          this.cache.clear();
       this.cache = null;
    }
+}
+
+// Az ablak a képernyő bal felső sarkából indul, és akkora, hogy a képek kitöltsék a helyüket, üres keret nélkül.
+// Először a lehető legnagyobb; megjelenéskor, a valódi méretek ismeretében a felesleges része lekerül.
+function hkFitWindow( dialog, panels, bitmap )
+{
+   let screen = dialog.availableScreenRect, known = screen && screen.width > 800 && screen.height > 600, k = dialog.displayPixelRatio || 1, done = false;
+   // Alul marad hely a konzolnak.
+   if ( known )
+      dialog.resize( Math.round( 0.99*screen.width ), Math.round( 0.86*screen.height ) );
+   else
+      dialog.resize( Math.round( 1280*k ), Math.round( 760*k ) );
+   dialog.onShow = () => {
+      if ( done )
+         return;
+      done = true;
+      try
+      {
+         let n = panels.length, w = panels[0].width, h = panels[0].height, ratio = bitmap.width/bitmap.height;
+         if ( w > 0 && h > 0 && ratio > 0 )
+         {
+            let extraW = Math.floor( n*( w - h*ratio ) ), extraH = Math.floor( h - w/ratio );
+            if ( extraH > 2 )
+               dialog.resize( dialog.width, dialog.height - extraH );
+            else if ( extraW > 2*n )
+               dialog.resize( dialog.width - extraW, dialog.height );
+         }
+         dialog.move( known ? screen.x0 : 0, known ? screen.y0 : 0 );
+      }
+      catch ( e )
+      {
+         console.warningln( "** " + L( "Az ablakot nem sikerült méretezni: %1", "Could not size the window: %1", e ) );
+      }
+   };
 }
 
 // Rövid súgó és a projekt oldala.
@@ -2742,19 +2776,12 @@ class HKDialog extends Dialog
       this.sizer.add( this.foot );
       this.sizer.add( buttons );
       this.adjustToContents();
-      if ( HKDialog.lastSize )
-         this.resize( HKDialog.lastSize[0], HKDialog.lastSize[1] );
-      else
-      {
-         let k = this.displayPixelRatio || 1;
-         this.resize( Math.round( 1280*k ), Math.round( 760*k ) );
-      }
+      hkFitWindow( this, this.panels, info.bitmaps[0] );
    }
 
    finish( choice )
    {
       this.choice = choice;
-      HKDialog.lastSize = [ this.width, this.height ];
       this.ok();
    }
 }
@@ -3701,7 +3728,7 @@ class HKAreaPanel extends HKPanel
    {
       super( parent, bitmap, { zoom: 0, cx: 0.5, cy: 0.5, refresh: () => {} } );
       this.area = area;
-      this.setScaledMinSize( 700, 480 );
+      this.setScaledMinSize( 400, 300 );
       let move = ( x, y ) => {
          let g = this.geometry(), limit = v => Math.min( 1, Math.max( 0, v ) );
          this.area = { x: limit( ( x - g.x )/g.w ), y: limit( ( y - g.y )/g.h ) };
@@ -3783,6 +3810,7 @@ class HKAreaDialog extends Dialog
       this.sizer.add( this.panel, 100 );
       this.sizer.add( buttons );
       this.adjustToContents();
+      hkFitWindow( this, [ this.panel ], bitmap );
    }
 }
 
