@@ -45,5 +45,13 @@
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
+      <package fileName="202701011311-FITSKeywordsToText.zip" sha1="03fb51c6015f32c0f296037f7a34467f6a9155b3" type="script" releaseDate="202701011311">
+         <title>FITS Keywords To Text 1.1</title>
+         <description>
+            <p>Writes the FITS keywords of FITS and XISF files and open images to text files. The user interface is available in Hungarian and English.</p>
+            <p>No additional modules are required.</p>
+            <p>After installation the script appears under Script &gt; Utilities.</p>
+         </description>
+      </package>
    </platform>
 </xri>

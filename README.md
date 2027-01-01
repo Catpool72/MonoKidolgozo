@@ -15,6 +15,7 @@ PixInsight scriptek, amelyek lépésről lépésre végigvezetnek egy kép kidol
 - **Guided LRGB Processing** (új): L, R, G és B szűrős mono képekhez
 - **Guided Multichannel Processing**: több keskenysávú szűrő képeihez: H-alfa + SII + OIII, H-alfa + OIII vagy H-alfa + SII, ha van, RGB csillagokkal
 - **Guided Star Recombination**: kis kiegészítő, amely egy csillagtalan kész képre teszi vissza az RGB csillagokat
+- **[FITS Keywords To Text](#fits-kulcsszavak-kiírása-szövegfájlba)** (új): önálló segédprogram, amely FITS és XISF képek kulcsszavait írja ki szövegfájlba
 
 Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket javasolja, és leírja, miért. Te választasz, a script megy tovább.
 
@@ -38,13 +39,13 @@ Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket
 
 3. **OK**, majd **Resources > Updates > Check for Updates**.
 4. Fogadd el a frissítést, és indítsd újra a PixInsightot.
-5. A scriptek itt lesznek: **Script > Utilities > Guided Processing**.
+5. A scriptek itt lesznek: **Script > Utilities > Guided Processing**. A FITS Keywords To Text közvetlenül a **Script > Utilities** alá kerül.
 
 A tároló nincs aláírva, ezért a PixInsight letöltés előtt figyelmeztet. Ez várható. Az új változatokat később ugyanígy, a Check for Updates kínálja fel.
 
 ### Használat telepítés nélkül
 
-Töltsd le a kívánt fájlt (Download raw file): [GuidedMonoProcessing.js](GuidedMonoProcessing.js), [GuidedOSCProcessing.js](GuidedOSCProcessing.js), [GuidedLRGBProcessing.js](GuidedLRGBProcessing.js), [GuidedMultichannelProcessing.js](GuidedMultichannelProcessing.js) vagy [GuidedStarRecombination.js](GuidedStarRecombination.js), majd indítsd a **Script > Execute Script File** ponttal.
+Töltsd le a kívánt fájlt (Download raw file): [GuidedMonoProcessing.js](GuidedMonoProcessing.js), [GuidedOSCProcessing.js](GuidedOSCProcessing.js), [GuidedLRGBProcessing.js](GuidedLRGBProcessing.js), [GuidedMultichannelProcessing.js](GuidedMultichannelProcessing.js), [GuidedStarRecombination.js](GuidedStarRecombination.js) vagy [FITSKeywordsToText.js](FITSKeywordsToText.js), majd indítsd a **Script > Execute Script File** ponttal.
 
 ### Használat
 
@@ -226,6 +227,23 @@ Az élesítés és a zajszűrés változatai egy kivágaton készülnek, a kivá
 
 A **Súgó** gomb erre az oldalra vezet. Az értékeket a fájlok elején, a BEÁLLÍTÁSOK résznél írhatod át.
 
+### FITS kulcsszavak kiírása szövegfájlba
+
+A **FITS Keywords To Text** (**Script > Utilities > FITS Keywords To Text**) a képek FITS kulcsszavait írja txt-fájlba: a nevüket, az értéküket és a megjegyzésüket. A képeket csak olvassa, nem módosítja. Nem kellenek hozzá az XTerminator modulok.
+
+**Honnan olvashat** (egy listában vegyesen is):
+- **Megnyitott képek:** a PixInsightban nyitva lévő képekből, egyszerre többől is. A pillanatnyi kulcsszavakat írja ki, a még el nem mentett módosításokkal együtt.
+- **Fájlok hozzáadása:** XISF, FITS, FIT és FTS fájlokból.
+- **Mappa hozzáadása:** egy mappa összes ilyen fájljából, kérésre az almappákkal együtt.
+
+**Mit készíthet:**
+- **Külön txt minden képhez:** például `master.xisf_keywords.txt`, oszlopokba rendezve.
+- **Közös táblázat** (`FITS_keywords_table.txt`): soronként egy kép, oszloponként egy kulcsszó, tabulátorral elválasztva. A COMMENT és a HISTORY sorok ebből kimaradnak. Excelbe az Adatok > Szövegből importtal töltsd be, és tizedesjelnek a pontot add meg, különben a magyar Excel egyes számokat dátumnak vehet.
+
+A txt a kép mellé kerül, vagy az általad választott mappába. El nem mentett képnél a script megkérdezi, hová tegye. Meglévő fájlt nem ír felül, hanem sorszámot tesz az új nevébe.
+
+Fájloknál csak a fejlécet olvassa be, a képpontokat nem. Ha ez valamelyiknél nem sikerül, a háttérben megnyitja a képet, kiolvassa a kulcsszavakat, majd bezárja; erről a konzolon figyelmeztetést ír.
+
 ### Hibajelzés
 
 Nyiss egy hibajegyet az Issues fülön, és írd meg:
@@ -254,6 +272,7 @@ PixInsight scripts that guide you step by step through processing an image:
 - **Guided LRGB Processing** (new): for mono images taken with L, R, G and B filters
 - **Guided Multichannel Processing**: for several narrowband filters: H-alpha + SII + OIII, H-alpha + OIII or H-alpha + SII, with optional RGB stars
 - **Guided Star Recombination**: a small helper that puts RGB stars back onto a finished starless image
+- **[FITS Keywords To Text](#writing-fits-keywords-to-a-text-file)** (new): a standalone utility that writes the keywords of FITS and XISF images to text files
 
 At each step it shows 2–5 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
 
@@ -277,13 +296,13 @@ At each step it shows 2–5 variants side by side, marks the one it recommends a
 
 3. Click **OK**, then run **Resources > Updates > Check for Updates**.
 4. Apply the update and restart PixInsight.
-5. The scripts appear under **Script > Utilities > Guided Processing**.
+5. The scripts appear under **Script > Utilities > Guided Processing**. FITS Keywords To Text appears directly under **Script > Utilities**.
 
 The repository is unsigned, so PixInsight shows a warning before downloading. This is expected. Check for Updates will also offer later versions.
 
 ### Running without installing
 
-Download [GuidedMonoProcessing.js](GuidedMonoProcessing.js), [GuidedOSCProcessing.js](GuidedOSCProcessing.js), [GuidedLRGBProcessing.js](GuidedLRGBProcessing.js), [GuidedMultichannelProcessing.js](GuidedMultichannelProcessing.js) or [GuidedStarRecombination.js](GuidedStarRecombination.js) (Download raw file) and run it with **Script > Execute Script File**.
+Download [GuidedMonoProcessing.js](GuidedMonoProcessing.js), [GuidedOSCProcessing.js](GuidedOSCProcessing.js), [GuidedLRGBProcessing.js](GuidedLRGBProcessing.js), [GuidedMultichannelProcessing.js](GuidedMultichannelProcessing.js), [GuidedStarRecombination.js](GuidedStarRecombination.js) or [FITSKeywordsToText.js](FITSKeywordsToText.js) (Download raw file) and run it with **Script > Execute Script File**.
 
 ### Using it
 
@@ -464,6 +483,23 @@ You can go back at any time and skip any step except the stretch (in the multich
 **Loading earlier choices** (except in Guided Star Recombination): at the start you can load the txt file of an earlier processing, and the script runs your choices by itself, to the end or up to a given step. The end of the file has step = choice pairs, for example `9 = 2`. You can change the second number; `0` skips the step. The Multichannel script also restores a custom palette mix, and you can edit its percentages in the file. If the list asks for SPCC but there is no astrometric solution, or a different filter set is selected in the LRGB script, the script warns you at the start. It cannot repeat changes made by hand: there it asks whether to stop. Older lists without the pairs can be loaded too. The file name of the list contains the name of the script (for example `H_Multichannel_choices_…`), and the script warns you if you load the list of another script. If it stops while running a list, the window of the step tells you why.
 
 The **Help** button leads to this page.
+
+### Writing FITS keywords to a text file
+
+**FITS Keywords To Text** (**Script > Utilities > FITS Keywords To Text**) writes the FITS keywords of your images to txt files: name, value and comment. It only reads the images and does not change them. It does not need the XTerminator modules.
+
+**Sources** (can be mixed in one list):
+- **Open images:** one or more images open in PixInsight. The current keywords are written, including changes you have not saved yet.
+- **Add files:** XISF, FITS, FIT and FTS files.
+- **Add folder:** all such files in a folder, with its subfolders if you like.
+
+**Output:**
+- **A separate txt for each image:** for example `master.xisf_keywords.txt`, aligned in columns.
+- **One table** (`FITS_keywords_table.txt`): a row for each image and a column for each keyword, separated by tabs. COMMENT and HISTORY lines are left out. When importing it into a spreadsheet, set the decimal separator to a point.
+
+The txt file goes next to the image or to a folder you choose. For an image that has not been saved yet, the script asks where to put it. Existing files are not overwritten; the new file gets a number in its name.
+
+For files, only the header is read, not the pixels. If that fails, the script opens the image in the background, reads the keywords and closes it again, with a warning in the console.
 
 ### Reporting problems
 

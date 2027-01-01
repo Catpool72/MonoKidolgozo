@@ -8,7 +8,7 @@ DATE=$(date -u +%Y%m%d%H%M)
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 PACKAGES=""
-add() {   # name, title, description
+add() {   # name, title, description, [requirements], [menu]
    local NAME=$1 VERSION ZIP OLD SHA1
    VERSION=$(sed -n 's/^var HK_VERSION = "\(.*\)";.*/\1/p' $NAME.js)
    OLD=$(ls repository/*-$NAME.zip 2>/dev/null | tail -1 || true)
@@ -26,8 +26,8 @@ add() {   # name, title, description
          <title>$2 $VERSION</title>
          <description>
             <p>$3 The user interface is available in Hungarian and English.</p>
-            <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
-            <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
+            <p>${4:-Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.}</p>
+            <p>After installation the script appears under Script &gt; Utilities${5- &gt; Guided Processing}.</p>
          </description>
       </package>
 "
@@ -38,6 +38,7 @@ add GuidedOSCProcessing "Guided OSC Processing" "Guided step-by-step processing 
 add GuidedLRGBProcessing "Guided LRGB Processing" "Guided step-by-step processing of linear mono LRGB masters with side-by-side variants."
 add GuidedMultichannelProcessing "Guided Multichannel Processing" "Guided step-by-step processing of linear narrowband masters (H-alpha, SII, OIII), with optional RGB stars."
 add GuidedStarRecombination "Guided Star Recombination" "Puts linear RGB stars back onto a finished starless image, with side-by-side variants."
+add FITSKeywordsToText "FITS Keywords To Text" "Writes the FITS keywords of FITS and XISF files and open images to text files." "No additional modules are required." ""
 cat > repository/updates.xri <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <xri version="1.0">
