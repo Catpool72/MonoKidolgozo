@@ -22,7 +22,7 @@
 #feature-info  Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided OSC Processing";
-var HK_VERSION = "1.28";
+var HK_VERSION = "1.29";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -139,6 +139,10 @@ var HK = {
    fenykor:  [ 0.035, 0.6 ],         // ekkora derengés a kis célpont körül már zavaró; a második kivonásnak legalább ennyi részére kell csökkentenie
    porfolt:  0.03,                   // kis célpontnál már ekkora színfoltosság ellen szól az erős porkiemelésnek
    halvanyrozsa: [ 0.012, 0.01 ],    // ennyi rózsaszín többlettől rózsaszín egy fényes képpont; a fényes rész ekkora hányadától van mit védeni
+   szellila:  [ 0.002, 0.6 ],        // a képszélek átlagos lilasága efölött zavaró; egy másik változat akkor jobb, ha legalább ennyi részére csökkenti
+   vilagossarok: 0.03,               // a legvilágosabb sarok ennyivel lehet fényesebb a széleknél; efölött kézi DBE-t is érdemes futtatni
+   vorosfolt: [ 0.03, 0.04 ],        // ekkora többlettől vörös egy mező; a kép ekkora részétől vörös köd van rajta
+   valodilila: [ 0.008, 0.10, 0.80 ],   // ekkora többlettől valóban lila egy mező (a vörös és a kék is erősebb a zöldnél); a kép ekkora részétől zavaró; a kivétel mértéke
    hatterfolt: 0.004,                // ekkora színeltéréstől zavaró a háttér foltossága
    kitolt:   0.35,                   // a célpont ennyi részt tölt ki: alig van valódi háttér
    derenges: 0.16,                   // a kép ekkora részén van halvány átmenet: ez por vagy halvány köd is lehet
@@ -646,6 +650,48 @@ function hkLevels( M )
    return M.grids[0].map( ( q, i ) => Math.mtf( m, Math.max( 0, ( M.grids.reduce( ( s, g ) => s + g[i], 0 )/M.grids.length - c0 )/( 1 - c0 ) ) ) );
 }
 
+// Mennyire lilák a képszélek? Csak az számít, ahol a vörös és a kék is erősebb a zöldnél, tehát a vörös köd nem.
+function hkEdgePurple( M )
+{
+   if ( M.grids.length < 3 )
+      return 0;
+   let n = M.grids[0].length, G = Math.sqrt( n ), sum = 0, count = 0;
+   let c0 = Math.min( Math.max( M.med - 2.8*M.mad, 0 ), 1 );
+   let m = Math.min( 0.5, Math.max( 1.0e-6, Math.mtf( 0.20, Math.max( M.med - c0, 1.0e-7 ) ) ) );
+   for ( let i = 0; i < n; ++i )
+   {
+      let a = i % G, b = Math.floor( i/G );
+      if ( a >= 2 && b >= 2 && a < G - 2 && b < G - 2 )
+         continue;
+      let c = M.grids.map( g => Math.mtf( m, Math.max( 0, ( g[i] - c0 )/( 1 - c0 ) ) ) );
+      sum += Math.max( 0, Math.min( c[0], c[2] ) - c[1] );
+      ++count;
+   }
+   return sum/count;
+}
+
+// A kép mekkora része valóban lila? A vörös köd itt sem számít.
+function hkTruePurple( M )
+{
+   return M.grids.length < 3 ? 0 : M.grids[0].filter( ( q, i ) => Math.min( q, M.grids[2][i] ) - M.grids[1][i] > HK.valodilila[0] ).length/M.grids[0].length;
+}
+
+// A zöldet emeli a vörös és a kék közül a gyengébbhez, ahol mindkettő erősebb nála. A vörös és a kék ködhöz nem nyúl.
+function hkRemoveTruePurple( win, amount )
+{
+   let c = win.mainView.id, P = new PixelMath;
+   P.expression = c + "[0]";
+   P.expression1 = c + "[1] + " + amount.toFixed( 2 ) + "*max(0, min(" + c + "[0], " + c + "[2]) - " + c + "[1])";
+   P.expression2 = c + "[2]";
+   P.useSingleExpression = false;
+   P.createNewImage = false;
+   P.rescale = false;
+   P.truncate = true;
+   P.truncateLower = 0;
+   P.truncateUpper = 1;
+   hkExecute( P, win );
+}
+
 // Derengés egy kis célpont körül: a célpontot övező gyűrű és a képszélek fényességének különbsége.
 // kicsi: a célpont a kép kis részét foglalja el, tehát a gyűrű valóban háttér.
 function hkGlow( M )
@@ -968,8 +1014,8 @@ function hkFigures( kind, names, sets, info )
    case "hatter":
       {
          let c = images.map( q => hkCornerLevels( hkMeasure( q ) ) );
-         let f = table( () => [ L( "BF", "TL" ), L( "JF", "TR" ), L( "BA", "BL" ), L( "JA", "BR" ), L( "eltérés", "spread" ), L( "szélek", "edges" ) ],
-                       [ 0, 1, 2, 3 ].map( k => c.map( v => hundred( v[k] ) ) ).concat( [ c.map( v => hundred( Math.max.apply( null, v ) - Math.min.apply( null, v ) ) ), images.map( q => hundred( hkEdgeLevel( hkMeasure( q ) ) ) ) ] ) );
+         let f = table( () => [ L( "BF", "TL" ), L( "JF", "TR" ), L( "BA", "BL" ), L( "JA", "BR" ), L( "eltérés", "spread" ), L( "szélek", "edges" ), L( "lila szél", "purple edge" ) ],
+                       [ 0, 1, 2, 3 ].map( k => c.map( v => hundred( v[k] ) ) ).concat( [ c.map( v => hundred( Math.max.apply( null, v ) - Math.min.apply( null, v ) ) ), images.map( q => hundred( hkEdgeLevel( hkMeasure( q ) ) ) ), images.map( q => ( 100*hkEdgePurple( hkMeasure( q ) ) ).toFixed( 2 ) ) ] ) );
          return () => [ String( L( "A sarkok és a szélek közepének fényessége:", "Brightness of the corners and of the middle of the edges:" ) ) ].concat( f() );
       }
    case "zaj":
@@ -1305,9 +1351,19 @@ var hkSteps = [
            P.protection = false;
            P.automaticConvergence = true;
            hkExecute( P, win );
+        } },
+      { nev: L( "Ívelt, erős sarkok", "Curved, strong corners" ), leiras: L( "A meredeken világosodó sarkokhoz. Halvány ködöt is elvihet.", "For corners that brighten steeply. May remove faint nebulosity." ),
+        run: win => {
+           hkExecute( hkGC( 2 ), win );
+           let P = hkGC( 0 );
+           P.scale = 3;
+           P.protection = false;
+           P.automaticConvergence = true;
+           hkExecute( P, win );
         } }
    ],
    suggest: ( M, state, variants, results ) => {
+      let choose = () => {
       // A mért sarkok és szélek döntenek. A kíméletesebb változat az első, a következő csak akkor kell, ha sokkal jobb.
       let g = hkGradient( M ), A = results.map( r => hkMeasure( r.win.mainView.image ) ), before = hkFrameSpread( A[0] );
       let left = A.map( ( a, k ) => k > 0 && hkOverdone( A[0], a ) ? 1 : hkFrameSpread( a ) ), i = 1;
@@ -1315,6 +1371,20 @@ var hkSteps = [
          i = 2;
       if ( left[3] < 0.6*left[i] )
          i = 3;
+      // A kizárt változatok helyett se ajánljon olyat, amely náluk is rosszabbul egyenlíti ki a sarkokat.
+      let spread = A.map( hkFrameSpread ), edge = A.map( hkEdgePurple );
+      if ( i == 3 && spread[3] > Math.min( spread[1], spread[2] ) )
+         i = spread[2] < 0.8*spread[1] ? 2 : 1;
+      if ( edge[i] > HK.szellila[0] )
+      {
+         let good = k => A[k] && k != i && edge[k] < HK.szellila[1]*edge[i] && spread[k] <= 1.1*spread[i] && A[k].zero <= A[0].zero + 0.0005;
+         let j = [ 1, 2, 4, 5 ].find( good );
+         // Az erősebb változat csak akkor kell, ha a szélek színe és a sarkok is jobbak lesznek tőle.
+         if ( j == 4 && good( 5 ) && edge[5] < 0.8*edge[4] && spread[5] < spread[4] )
+            j = 5;
+         if ( j )
+            return { index: j, miert: L( "a többi változat lilás szegélyt hagyna a kép szélén (%1 helyett %2), és a sarkokat sem egyenlítené ki jobban. Nézd meg, hogy a halvány köd megmarad-e", "the other variants would leave a purplish border along the edges (%2 instead of %1) and would not even out the corners any better. Check that the faint nebulosity survives", ( 100*edge[i] ).toFixed( 2 ), ( 100*edge[j] ).toFixed( 2 ) ) };
+      }
       let numbers = [ ( 100*before ).toFixed( 0 ), ( 100*left[i] ).toFixed( 0 ) ];
       let glow = hkGlow( A[i] ), glow2 = A[4] ? hkGlow( A[4] ).ertek : glow.ertek;
       if ( glow.kicsi && glow.ertek > HK.fenykor[0] && glow2 < HK.fenykor[1]*glow.ertek && A[4].zero <= A[0].zero + 0.0005 )
@@ -1329,6 +1399,11 @@ var hkSteps = [
       if ( left[i] < before )
          return { index: i, miert: L( "a háttér egyenetlen, és a legkíméletesebb változatok közül ez egyenlíti ki jól a sarkokat és a széleket (eltérés: %1 helyett %2). Nézd meg, hogy a halvány ködfátyol megmarad-e", "the background is uneven, and this is the gentlest variant that evens out the corners and edges well (difference: %2 instead of %1). Check that the faint nebulosity survives", numbers[0], numbers[1] ) };
       return { index: 1, miert: L( "a háttér egyenetlen, de a sarkok és a szélek alapján egyik változat sem egyértelműen jobb, ezért a legkíméletesebbet ajánlom. Nézd meg a többit is", "the background is uneven, but judging by the corners and edges none of the variants is clearly better, so the gentlest one is suggested. Look at the others too" ) };
+      };
+      let r = choose(), Q = hkMeasure( results[r.index].win.mainView.image );
+      if ( Math.max.apply( null, hkCornerLevels( Q ) ) - hkEdgeLevel( Q ) > HK.vilagossarok )
+         r.miert = L( "%1. A legvilágosabb sarok így is fényesebb a széleknél: ha a kész képen zavar, futtass rajta DBE-t, mintapontokkal a sarkokban és a szélek mentén, de a ködön nem", "%1. The brightest corner is still brighter than the edges: if it bothers you in the finished image, run DBE on it, with samples in the corners and along the edges but not on the nebula", r.miert );
+      return r;
    }
 },
 {
@@ -1503,8 +1578,8 @@ var hkSteps = [
 },
 {
    nev: L( "Elszíneződés", "Color cast" ),
-   mit: L( "SCNR: kiveszi a zöldes és lilás árnyalatot, mielőtt a telítés felerősítené. A „Lila a halvány részekről” egy fényességmaszkkal megvédi a fényes részeket, például a galaxisok rózsaszín csomóit. Vörös vagy kékeszöld ködnél ez a lépés a köd színét is elvinné.",
-           "SCNR: removes the greenish and purplish tint before saturation makes it stronger. “Purple, faint parts” protects the bright parts with a brightness mask, such as the pink regions of galaxies. In a red or teal nebula this step would also take away the color of the nebula." ),
+   mit: L( "SCNR: kiveszi a zöldes és lilás árnyalatot, mielőtt a telítés felerősítené. A „Lila a halvány részekről” egy fényességmaszkkal megvédi a fényes részeket, például a galaxisok rózsaszín csomóit. A „Zöld, és valódi lila” a vörös ködhöz nem nyúl, a többi annak a színét is elvinné.",
+           "SCNR: removes the greenish and purplish tint before saturation makes it stronger. “Purple, faint parts” protects the bright parts with a brightness mask, such as the pink regions of galaxies. “Green, and true purple” leaves red nebulae alone; the others would take away their color too." ),
    meres: ( variants, results ) => {
       let z = results.map( r => hkWeakGreen( hkMeasure( r.win.mainView.image ) ) ), a = variants.map( v => v.lila ), pc = v => ( 100*v ).toFixed( 1 ) + "%";
       if ( a.some( q => !q ) )
@@ -1538,12 +1613,19 @@ var hkSteps = [
                make( L( "Zöld, és halvány lila", "Green, and faint purple" ), L( "Zöld mindenhonnan, lila csak a halvány részekről.", "Green everywhere, purple only in faint parts." ), ( win, mask ) => {
                   green( win );
                   hkFaintPurple( win, mask );
+               } ),
+               make( L( "Zöld, és valódi lila", "Green, and true purple" ), L( "A vörös köd színe megmarad.", "Keeps the color of red nebulae." ), win => {
+                  green( win );
+                  hkRemoveTruePurple( win, HK.valodilila[2] );
                } ) ];
    },
    suggest: ( M, state, variants, results ) => {
       let c = hkCast( M ), a = variants[0].lila, green = c.green > HK.szinfolt, purple = c.purple > HK.szinfolt, weak = a.halvany > HK.gyengelila[1];
       if ( !green && !purple && !weak )
          return { index: 0, miert: L( "nincs számottevő zöldes vagy lilás árnyalat", "there is no significant greenish or purplish tint" ) };
+      let violet = hkTruePurple( M ), redPart = M.grids[0].filter( ( q, i ) => q - Math.max( M.grids[1][i], M.grids[2][i] ) > HK.vorosfolt[0] ).length/M.grids[0].length;
+      if ( !state.dualband && ( ( green && c.teal || c.red ) && violet > HK.valodilila[1] || !( green && c.teal || c.red ) && redPart > HK.vorosfolt[1] && ( purple || weak ) ) )
+         return { index: 6, miert: L( "színes köd van a képen, de a kép %1%-a lilás. Ez a zöldet és a valódi lilát veszi ki, a vörös köd színe megmarad. Ha kékeszöld (OIII) köd van a képen, vagy kétsávos szűrővel készült, válaszd a változatlant", "there is colorful nebulosity in the image, but %1% of it is purplish. This removes green and true purple and keeps the color of red nebulae. If there is teal (OIII) nebulosity, or a dual-band filter was used, choose unchanged", ( 100*Math.max( violet, a.halvany ) ).toFixed( 0 ) ) };
       if ( state.dualband || green && c.teal || c.red )
          return { index: 0, miert: L( "vörös vagy kékeszöld köd van a képen, és ez a lépés annak a színét is elvinné. Ha a háttér foltjai zavarnak, nézd meg a többit is", "there is red or teal nebulosity in the image, and this step would take away its color as well. If the patches in the background bother you, look at the others too" ) };
       // Ha a fényes részeken rózsaszín csomók vannak, azok maradjanak meg.
