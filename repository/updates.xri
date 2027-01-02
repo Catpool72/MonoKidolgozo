@@ -53,8 +53,8 @@
             <p>After installation the script appears under Script &gt; Utilities.</p>
          </description>
       </package>
-      <package fileName="202701020718-AstroImageCheck.zip" sha1="30e33adf5aaf11adfa34bfd6b40ab2d0a14070af" type="script" releaseDate="202701020718">
-         <title>Astro Image Check 1.0</title>
+      <package fileName="202701020930-AstroImageCheck.zip" sha1="af9d5bd9513d61ed8b797a22170779c35c3f42a4" type="script" releaseDate="202701020930">
+         <title>Astro Image Check 1.1</title>
          <description>
             <p>Measures an unprocessed master or a finished astrophoto and explains what is good, what needs attention and what to do. The user interface is available in Hungarian and English.</p>
             <p>No additional modules are required.</p>

@@ -251,7 +251,8 @@ Az **Astro Image Check** (**Script > Utilities > Astro Image Check**) megméri a
 
 | | Nyers master | Kész kép |
 |---|---|---|
-| **Háttér** | gradiens és iránya, foltok, színes gradiens, hibás szélek | ugyanezek (a színes gradiens helyett színfoltok), továbbá fényesség, színeltolódás, sötét udvar a célpont körül |
+| **Háttér** | gradiens és iránya, foltok, színes gradiens, hibás szélek | ugyanezek (a színes gradiens helyett színfoltok), továbbá színeltolódás, sötét udvar a célpont körül |
+| **Fényesség** | a háttér és a célpont fényessége 0–1 skálán, a háttéré csatornánként is | ugyanezek |
 | **Zaj** | a célpont jele a zajhoz képest, zaj csatornánként, csíkozás | szemcsés és foltos zaj, csíkozás |
 | **Fény és szín** | fekete és telített képpontok | fekete képpontok, beégés, telítettség, zöld és lila elszíneződés |
 | **Csillagok** | méret (FWHM), alak, sarkok, sűrűség, fedett terület | ugyanezek, továbbá a csillagok színe és a sötét gyűrűk |
@@ -260,11 +261,14 @@ Az **Astro Image Check** (**Script > Utilities > Astro Image Check**) megméri a
 1. Válassz egy megnyitott képet vagy egy fájlt, és nyomd meg a **Kiértékelés** gombot. Ha az automatikus felismerés téved, add meg, hogy nyers vagy kész kép-e, és mi van rajta.
 2. Felül a legfontosabb teendők vannak. A táblázat egy sorára kattintva magyarázatot és tanácsot kapsz.
 3. Három nézet közül választhatsz: a kép, a **kiemelt háttér** (ötszörösre nagyított eltérések), valamint a sarkok és a közép eredeti méretben.
-4. Ha utána egy másik képet is kiértékelsz, az előző kép értékei is megjelennek mellette. A jelentés txt-be menthető.
+4. A **Jelölések** a képen is megmutatják, mit hol keress: a legsötétebb foltot, a sötét udvart, a levágandó szélt és a megnyúlt csillagok irányát.
+5. A jelentés txt-be menthető.
+
+**Előtte és utána:** a script bezárás után is megjegyzi az utolsó mérést. Zárd be, módosítsd a képet, majd indítsd újra: ha ugyanaz a kép az aktív, magától újraméri, és a táblázatban jelzi, mi javult és mi romlott. A **Változás** nézet egymásra illeszti a két képet: kék, ahol most sötétebb, narancs, ahol világosabb. Így látszik, ha egy lépés halvány részletet vitt el. Két különböző feldolgozás is összevethető vele, ha ugyanarról a masterről készült, és nincs elforgatva vagy átméretezve.
 
 A bal alsó háromszöget a munkaterületre húzva ikont készíthetsz a scriptből.
 
-**Jó tudni:** ez az első változat, a határértékei még finomodnak. Ha a köd kitölti a képet, a gradienst nem lehet biztosan megkülönböztetni tőle; ezt a script jelzi. Az ítélet segítség, nem helyettesíti a saját szemedet.
+**Jó tudni:** a határértékei még finomodnak. A csillagok száma szálas ködöknél csak becslés. Ha a köd kitölti a képet, a gradienst nem lehet biztosan megkülönböztetni tőle; ezt a script jelzi. Az ítélet segítség, nem helyettesíti a saját szemedet.
 
 ### Hibajelzés
 
@@ -530,7 +534,8 @@ For files, only the header is read, not the pixels. If that fails, the script op
 
 | | Unprocessed master | Finished image |
 |---|---|---|
-| **Background** | gradient and its direction, patches, color gradient, bad edges | the same (color patches instead of the color gradient), plus brightness, color cast, dark halo around the target |
+| **Background** | gradient and its direction, patches, color gradient, bad edges | the same (color patches instead of the color gradient), plus color cast, dark halo around the target |
+| **Brightness** | background and target brightness on a 0–1 scale, the background by channel too | the same |
 | **Noise** | target signal compared with noise, noise by channel, banding | fine and blotchy noise, banding |
 | **Light and color** | black and saturated pixels | black pixels, burnt-out parts, saturation, green and purple casts |
 | **Stars** | size (FWHM), shape, corners, density, covered area | the same, plus star color and dark rings |
@@ -539,11 +544,14 @@ For files, only the header is read, not the pixels. If that fails, the script op
 1. Choose an open image or a file and press **Evaluate**. If the automatic detection is wrong, set whether the image is unprocessed or finished, and what is in it.
 2. The most important things to do are at the top. Click a row of the table for an explanation and advice.
 3. There are three views: the image, the **exaggerated background** (differences magnified five times), and the corners and center at original size.
-4. If you then evaluate another image, the values of the previous one appear next to it. The report can be saved as txt.
+4. **Marks** show on the image where to look: the darkest patch, the dark halo, the edges to crop and the direction of elongated stars.
+5. The report can be saved as txt.
+
+**Before and after:** the script remembers the last measurement after you close it. Close it, change the image and start it again: if the same image is active, it measures it again by itself and shows in the table what got better or worse. The **Changes** view aligns the two images: blue is darker now, orange is brighter. This reveals a step that removed faint detail. You can also compare two different processings of the same master, as long as they are not rotated or resized.
 
 Drag the triangle at the bottom left to the workspace to make an icon of the script.
 
-**Good to know:** this is the first version and its thresholds are still being tuned. If nebulosity fills the frame, it cannot be reliably told apart from a gradient; the script says so. The ratings are a help and do not replace your own eyes.
+**Good to know:** the thresholds are still being tuned. The star count is only an estimate in nebulae full of filaments. If nebulosity fills the frame, it cannot be reliably told apart from a gradient; the script says so. The ratings are a help and do not replace your own eyes.
 
 ### Reporting problems
 
