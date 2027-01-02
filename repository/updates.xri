@@ -13,8 +13,8 @@
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
-      <package fileName="202701021946-GuidedOSCProcessing.zip" sha1="105a7c26058a001464086785468e0bc5820cf074" type="script" releaseDate="202701021946">
-         <title>Guided OSC Processing 1.32</title>
+      <package fileName="202701022022-GuidedOSCProcessing.zip" sha1="34fba4e6e1b9b86cc1b2a26a76709507d83f7820" type="script" releaseDate="202701022022">
+         <title>Guided OSC Processing 1.33</title>
          <description>
             <p>Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>

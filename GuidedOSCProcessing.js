@@ -22,7 +22,7 @@
 #feature-info  Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided OSC Processing";
-var HK_VERSION = "1.32";
+var HK_VERSION = "1.33";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -117,7 +117,7 @@ var HK = {
    sotetresz: 0.02,                  // ennyi majdnem fekete rész alatt van hely az erősebb kontrasztnak
    zajhatar: 0.003,                  // utolsó zajszűrés: efölött a közepes a javaslat
    zold:     [ 0.50, 1.00 ],         // SCNR mértéke
-   szin:     [ 0.58, 0.68 ],         // telítettség: a görbe közepe (0,50) ide emelkedik
+   szin:     [ 0.58, 0.68, 0.80 ],         // telítettség: a görbe közepe (0,50) ide emelkedik
    // SPCC: szűrők neve a PixInsight szűrő-adatbázisában (R, G, B)
    spccSzurok: [ "Sony Color Sensor R-UVIRcut", "Sony Color Sensor G-UVIRcut", "Sony Color Sensor B-UVIRcut" ],
    spccSNR:  [ 40, 10, 0 ],          // SPCC: ha kevés a csillag, egyre kisebb jel-zaj küszöbbel újrapróbálja
@@ -1670,7 +1670,7 @@ var hkSteps = [
          return { index: find( "spcc" ), miert: L( "ez a legpontosabb. Ha kétsávos szűrőt használtál, válaszd a kétsávosat", "it is the most accurate. If you used a dual-band filter, choose the dual-band one" ) };
       if ( find( "egyszeru" ) >= 0 )
          return { index: find( "egyszeru" ), miert: hkOriginal.hasAstrometricSolution
-            ? L( "a katalógus csillagai nem illeszkednek a képre, ezért az SPCC nem használható. Futtasd le újra az ImageSolver scriptet ezen a képen, és próbáld újra", "the catalog stars do not match the image, so SPCC cannot be used. Run the ImageSolver script on this image again, then retry" )
+            ? L( "a képen van asztrometriai megoldás, de a csillagok mért színe nem illik elég jól a katalógushoz, ezért a szélessávú SPCC nem megbízható. Pontatlan megoldás vagy sűrű csillagmező is okozhatja. Az ImageSolver újrafuttatása segíthet", "the image has an astrometric solution, but the measured star colors do not fit the catalog well enough, so the broadband SPCC is not reliable. An inaccurate solution or a crowded star field can cause this. Running ImageSolver again may help" )
             : L( "a képnek nincs asztrometriai megoldása. A pontosabb SPCC-hez előbb futtasd az ImageSolver scriptet", "the image has no astrometric solution. For the more accurate SPCC, run the ImageSolver script first" ) };
       return { index: 0, miert: L( "egyik színkalibráció sem futott le, az ok a konzolon olvasható", "none of the color calibrations completed; see the console for the reason" ) };
    }
@@ -2125,7 +2125,8 @@ var hkSteps = [
       if ( greenish > HK.zoldhatter[1] && ( green && c.teal || c.red ) )
          return { index: 6, miert: L( "színes köd van a képen, de a háttérpontok %1%-a zöldes, és a telítés ezt felerősítené. Ez a zöldet és a valódi lilát veszi ki, a vörös köd színe megmarad. Ha kékeszöld (OIII) köd van a képen, válaszd a változatlant", "there is colorful nebulosity in the image, but %1% of the background points are greenish, and saturation would make that stronger. This removes green and true purple and keeps the color of red nebulae. If there is teal (OIII) nebulosity, choose unchanged", ( 100*greenish ).toFixed( 0 ) ) };
       if ( state.dualband || green && c.teal || c.red )
-         return { index: 0, miert: L( "vörös vagy kékeszöld köd van a képen, és ez a lépés annak a színét is elvinné. Ha a háttér foltjai zavarnak, nézd meg a többit is", "there is red or teal nebulosity in the image, and this step would take away its color as well. If the patches in the background bother you, look at the others too" ) };
+         return { index: 0, miert: state.dualband ? L( "vörös vagy kékeszöld köd van a képen, és ez a lépés annak a színét is elvinné. Ha a háttér foltjai zavarnak, nézd meg a többit is", "there is red or teal nebulosity in the image, and this step would take away its color as well. If the patches in the background bother you, look at the others too" )
+            : L( "vörös vagy kékeszöld köd van a képen, és ez a lépés annak a színét is elvinné. Ha viszont a kék reflexiós köd türkiznek látszik, a „Zöld kivétele” visszaadja a kékjét", "there is red or teal nebulosity in the image, and this step would take away its color as well. But if a blue reflection nebula looks teal, “Remove green” brings back its blue" ) };
       // Ha a fényes részeken rózsaszín csomók vannak, azok maradjanak meg.
       let knots = a.fenyes <= HK.gyengelila[2] && ( a.csomok > HK.gyengelila[3] || a.rozsa > HK.halvanyrozsa[1] );
       if ( green && purple && knots )
@@ -2152,8 +2153,8 @@ var hkSteps = [
    mit: L( "CurvesTransformation: élénkebb színek a ködben vagy a galaxisban.", "CurvesTransformation: stronger colors in the nebula or galaxy." ),
    variants: () => [ { nev: L( "Változatlan", "Unchanged" ), leiras: L( "Marad a jelenlegi kép.", "Keeps the current image." ), run: hkNoop } ].concat(
       HK.szin.map( ( y, i ) => ( {
-         nev: i == 0 ? L( "Enyhe", "Mild" ) : L( "Erősebb", "Stronger" ),
-         leiras: i == 0 ? L( "Kicsit élénkebb színek.", "Slightly stronger colors." ) : L( "Határozottan élénkebb színek.", "Clearly stronger colors." ),
+         nev: [ L( "Enyhe", "Mild" ), L( "Erősebb", "Stronger" ), L( "Nagyon élénk", "Very vivid" ) ][i] || L( "Változat %1", "Variant %1", i + 1 ),
+         leiras: [ L( "Kicsit élénkebb színek.", "Slightly stronger colors." ), L( "Határozottan élénkebb színek.", "Clearly stronger colors." ) ][i] || L( "A háttér foltjai is erősödhetnek.", "Patches in the background may get stronger too." ),
          run: win => {
             let P = new CurvesTransformation;
             P.S = [ [ 0, 0 ], [ 0.50, y ], [ 1, 1 ] ];
