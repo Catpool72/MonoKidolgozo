@@ -39,6 +39,7 @@ add GuidedLRGBProcessing "Guided LRGB Processing" "Guided step-by-step processin
 add GuidedMultichannelProcessing "Guided Multichannel Processing" "Guided step-by-step processing of linear narrowband masters (H-alpha, SII, OIII), with optional RGB stars."
 add GuidedStarRecombination "Guided Star Recombination" "Puts linear RGB stars back onto a finished starless image, with side-by-side variants."
 add FITSKeywordsToText "FITS Keywords To Text" "Writes the FITS keywords of FITS and XISF files and open images to text files." "No additional modules are required." ""
+add AstroImageCheck "Astro Image Check" "Measures an unprocessed master or a finished astrophoto and explains what is good, what needs attention and what to do." "No additional modules are required." ""
 cat > repository/updates.xri <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <xri version="1.0">

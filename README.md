@@ -16,6 +16,7 @@ PixInsight scriptek, amelyek lépésről lépésre végigvezetnek egy kép kidol
 - **Guided Multichannel Processing**: több keskenysávú szűrő képeihez: H-alfa + SII + OIII, H-alfa + OIII vagy H-alfa + SII, ha van, RGB csillagokkal
 - **Guided Star Recombination**: kis kiegészítő, amely egy csillagtalan kész képre teszi vissza az RGB csillagokat
 - **[FITS Keywords To Text](#fits-kulcsszavak-kiírása-szövegfájlba)** (új): önálló segédprogram, amely FITS és XISF képek kulcsszavait írja ki szövegfájlba
+- **[Astro Image Check](#nyers-és-kész-képek-kiértékelése)** (új): önálló segédprogram, amely megméri a nyers mastert vagy a kész képet, és elmondja, mi van rendben, mire kell figyelni, és mit lehet tenni
 
 Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket javasolja, és leírja, miért. Te választasz, a script megy tovább.
 
@@ -39,13 +40,13 @@ Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket
 
 3. **OK**, majd **Resources > Updates > Check for Updates**.
 4. Fogadd el a frissítést, és indítsd újra a PixInsightot.
-5. A scriptek itt lesznek: **Script > Utilities > Guided Processing**. A FITS Keywords To Text közvetlenül a **Script > Utilities** alá kerül.
+5. A scriptek itt lesznek: **Script > Utilities > Guided Processing**. A FITS Keywords To Text és az Astro Image Check közvetlenül a **Script > Utilities** alá kerül.
 
 A tároló nincs aláírva, ezért a PixInsight letöltés előtt figyelmeztet. Ez várható. Az új változatokat később ugyanígy, a Check for Updates kínálja fel.
 
 ### Használat telepítés nélkül
 
-Töltsd le a kívánt fájlt (Download raw file): [GuidedMonoProcessing.js](GuidedMonoProcessing.js), [GuidedOSCProcessing.js](GuidedOSCProcessing.js), [GuidedLRGBProcessing.js](GuidedLRGBProcessing.js), [GuidedMultichannelProcessing.js](GuidedMultichannelProcessing.js), [GuidedStarRecombination.js](GuidedStarRecombination.js) vagy [FITSKeywordsToText.js](FITSKeywordsToText.js), majd indítsd a **Script > Execute Script File** ponttal.
+Töltsd le a kívánt fájlt (Download raw file): [GuidedMonoProcessing.js](GuidedMonoProcessing.js), [GuidedOSCProcessing.js](GuidedOSCProcessing.js), [GuidedLRGBProcessing.js](GuidedLRGBProcessing.js), [GuidedMultichannelProcessing.js](GuidedMultichannelProcessing.js), [GuidedStarRecombination.js](GuidedStarRecombination.js), [FITSKeywordsToText.js](FITSKeywordsToText.js) vagy [AstroImageCheck.js](AstroImageCheck.js), majd indítsd a **Script > Execute Script File** ponttal.
 
 ### Használat
 
@@ -244,6 +245,27 @@ A txt a kép mellé kerül, vagy az általad választott mappába. El nem mentet
 
 Fájloknál csak a fejlécet olvassa be, a képpontokat nem. Ha ez valamelyiknél nem sikerül, a háttérben megnyitja a képet, kiolvassa a kulcsszavakat, majd bezárja; erről a konzolon figyelmeztetést ír.
 
+### Nyers és kész képek kiértékelése
+
+Az **Astro Image Check** (**Script > Utilities > Astro Image Check**) megméri a nyers, még nem nyújtott mastert vagy a kész képet, és pontonként értékeli: rendben van, figyelni kell rá, vagy gond van vele. A képet csak olvassa, nem módosítja. Nem kellenek hozzá az XTerminator modulok.
+
+| | Nyers master | Kész kép |
+|---|---|---|
+| **Háttér** | gradiens és iránya, foltok, színes gradiens, hibás szélek | ugyanezek (a színes gradiens helyett színfoltok), továbbá fényesség, színeltolódás, sötét udvar a célpont körül |
+| **Zaj** | a célpont jele a zajhoz képest, zaj csatornánként, csíkozás | szemcsés és foltos zaj, csíkozás |
+| **Fény és szín** | fekete és telített képpontok | fekete képpontok, beégés, telítettség, zöld és lila elszíneződés |
+| **Csillagok** | méret (FWHM), alak, sarkok, sűrűség, fedett terület | ugyanezek, továbbá a csillagok színe és a sötét gyűrűk |
+| **Egyéb** | asztrometriai megoldás, hiányzó debayer | – |
+
+1. Válassz egy megnyitott képet vagy egy fájlt, és nyomd meg a **Kiértékelés** gombot. Ha az automatikus felismerés téved, add meg, hogy nyers vagy kész kép-e, és mi van rajta.
+2. Felül a legfontosabb teendők vannak. A táblázat egy sorára kattintva magyarázatot és tanácsot kapsz.
+3. Három nézet közül választhatsz: a kép, a **kiemelt háttér** (ötszörösre nagyított eltérések), valamint a sarkok és a közép eredeti méretben.
+4. Ha utána egy másik képet is kiértékelsz, az előző kép értékei is megjelennek mellette. A jelentés txt-be menthető.
+
+A bal alsó háromszöget a munkaterületre húzva ikont készíthetsz a scriptből.
+
+**Jó tudni:** ez az első változat, a határértékei még finomodnak. Ha a köd kitölti a képet, a gradienst nem lehet biztosan megkülönböztetni tőle; ezt a script jelzi. Az ítélet segítség, nem helyettesíti a saját szemedet.
+
 ### Hibajelzés
 
 Nyiss egy hibajegyet az Issues fülön, és írd meg:
@@ -273,6 +295,7 @@ PixInsight scripts that guide you step by step through processing an image:
 - **Guided Multichannel Processing**: for several narrowband filters: H-alpha + SII + OIII, H-alpha + OIII or H-alpha + SII, with optional RGB stars
 - **Guided Star Recombination**: a small helper that puts RGB stars back onto a finished starless image
 - **[FITS Keywords To Text](#writing-fits-keywords-to-a-text-file)** (new): a standalone utility that writes the keywords of FITS and XISF images to text files
+- **[Astro Image Check](#checking-masters-and-finished-images)** (new): a standalone utility that measures an unprocessed master or a finished image and explains what is good, what needs attention and what to do
 
 At each step it shows 2–5 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
 
@@ -296,13 +319,13 @@ At each step it shows 2–5 variants side by side, marks the one it recommends a
 
 3. Click **OK**, then run **Resources > Updates > Check for Updates**.
 4. Apply the update and restart PixInsight.
-5. The scripts appear under **Script > Utilities > Guided Processing**. FITS Keywords To Text appears directly under **Script > Utilities**.
+5. The scripts appear under **Script > Utilities > Guided Processing**. FITS Keywords To Text and Astro Image Check appear directly under **Script > Utilities**.
 
 The repository is unsigned, so PixInsight shows a warning before downloading. This is expected. Check for Updates will also offer later versions.
 
 ### Running without installing
 
-Download [GuidedMonoProcessing.js](GuidedMonoProcessing.js), [GuidedOSCProcessing.js](GuidedOSCProcessing.js), [GuidedLRGBProcessing.js](GuidedLRGBProcessing.js), [GuidedMultichannelProcessing.js](GuidedMultichannelProcessing.js), [GuidedStarRecombination.js](GuidedStarRecombination.js) or [FITSKeywordsToText.js](FITSKeywordsToText.js) (Download raw file) and run it with **Script > Execute Script File**.
+Download [GuidedMonoProcessing.js](GuidedMonoProcessing.js), [GuidedOSCProcessing.js](GuidedOSCProcessing.js), [GuidedLRGBProcessing.js](GuidedLRGBProcessing.js), [GuidedMultichannelProcessing.js](GuidedMultichannelProcessing.js), [GuidedStarRecombination.js](GuidedStarRecombination.js), [FITSKeywordsToText.js](FITSKeywordsToText.js) or [AstroImageCheck.js](AstroImageCheck.js) (Download raw file) and run it with **Script > Execute Script File**.
 
 ### Using it
 
@@ -500,6 +523,27 @@ The **Help** button leads to this page.
 The txt file goes next to the image or to a folder you choose. For an image that has not been saved yet, the script asks where to put it. Existing files are not overwritten; the new file gets a number in its name.
 
 For files, only the header is read, not the pixels. If that fails, the script opens the image in the background, reads the keywords and closes it again, with a warning in the console.
+
+### Checking masters and finished images
+
+**Astro Image Check** (**Script > Utilities > Astro Image Check**) measures an unprocessed, not yet stretched master or a finished image and rates it point by point: good, needs attention, or problem. It only reads the image and does not change it. It does not need the XTerminator modules.
+
+| | Unprocessed master | Finished image |
+|---|---|---|
+| **Background** | gradient and its direction, patches, color gradient, bad edges | the same (color patches instead of the color gradient), plus brightness, color cast, dark halo around the target |
+| **Noise** | target signal compared with noise, noise by channel, banding | fine and blotchy noise, banding |
+| **Light and color** | black and saturated pixels | black pixels, burnt-out parts, saturation, green and purple casts |
+| **Stars** | size (FWHM), shape, corners, density, covered area | the same, plus star color and dark rings |
+| **Other** | astrometric solution, missing debayer | – |
+
+1. Choose an open image or a file and press **Evaluate**. If the automatic detection is wrong, set whether the image is unprocessed or finished, and what is in it.
+2. The most important things to do are at the top. Click a row of the table for an explanation and advice.
+3. There are three views: the image, the **exaggerated background** (differences magnified five times), and the corners and center at original size.
+4. If you then evaluate another image, the values of the previous one appear next to it. The report can be saved as txt.
+
+Drag the triangle at the bottom left to the workspace to make an icon of the script.
+
+**Good to know:** this is the first version and its thresholds are still being tuned. If nebulosity fills the frame, it cannot be reliably told apart from a gradient; the script says so. The ratings are a help and do not replace your own eyes.
 
 ### Reporting problems
 
