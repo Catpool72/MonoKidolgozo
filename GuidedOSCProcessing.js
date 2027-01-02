@@ -22,7 +22,7 @@
 #feature-info  Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided OSC Processing";
-var HK_VERSION = "1.30";
+var HK_VERSION = "1.31";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -151,6 +151,7 @@ var HK = {
       sarok:   25,                   // ennél fényesebb sarokban köd van
       mag:     8,                    // ennél fényesebb mezők alkotják a galaxist
       kar:     2,                    // a galaxis méretének ennyiszerese marad ki körülötte, hogy a külső karokra ne kerüljön pont
+      gyuru:   0.3,                  // eddig tart a csillaghalmaz derengése (a háttér szórásának többszöröse)
       szel:    6,                    // ennél fényesebb szélső szakaszban köd van
       eleg:    45,                   // ennél kevesebb talált foltnál engedékenyebb
       blokk:   7,                    // ennyi részre osztja a képet, részenként legfeljebb egy pont
@@ -158,6 +159,7 @@ var HK = {
       legalabb: 8                    // ennyi pont kell a DBE-hez
    },
    zoldhatter: [ 0.003, 0.15 ],      // ennyi többlettől zöldes egy háttérpont; a pontok ekkora részétől zöldes a háttér
+   halofeny: { racs: [ 48, 32 ], kuszob: 0.10, legalabb: 8, legfeljebb: 0.5, jel: 0.02, marad: 0.85, eros: 0.06 },   // a célpont körüli halvány fény: mérőrács, ennyivel fényesebb a célpont a háttérnél, legkevesebb és legnagyobb terület, legkisebb mérhető jel, ennyi maradjon meg belőle, e fölötti ingadozás már erős átmenet
    dbe:      { simitas: 0.25, kicsi: 0.05, szin: 1.5, tures: [ 1.3, 0.012 ] },   // simítás ködnél és kis célpontnál; a színeltérés súlya; ennyivel lehet rosszabb a legjobbnál egy kíméletesebb változat
    hatterfolt: 0.004,                // ekkora színeltéréstől zavaró a háttér foltossága
    kitolt:   0.35,                   // a célpont ennyi részt tölt ki: alig van valódi háttér
@@ -561,9 +563,9 @@ function hkPointRadius( W, H )
 }
 
 // Egy mintafolt: csatornánkénti medián, fényesség, és hogy van-e benne csillag.
-function hkPatch( image, x, y, R )
+function hkPatch( image, x, y, R, fine )
 {
-   let C = image.numberOfChannels == 1 ? [ 0 ] : [ 0, 1, 2 ], W = image.width, H = image.height, s = Math.max( 1, Math.floor( R/5 ) );
+   let C = image.numberOfChannels == 1 ? [ 0 ] : [ 0, 1, 2 ], W = image.width, H = image.height, s = Math.max( 1, Math.floor( R/( fine ? 10 : 5 ) ) );
    let c = C.map( () => [] ), l = [];
    for ( let b = Math.max( 0, y - R ); b <= Math.min( H - 1, y + R ); b += s )
       for ( let a = Math.max( 0, x - R ); a <= Math.min( W - 1, x + R ); a += s )
@@ -615,6 +617,41 @@ function hkFit( rows, values, weights )
 
 // Hol van valódi háttér? Sűrű rácson keres csillagmentes foltokat, majd sima felületet illeszt az aljukra:
 // ami jóval fölötte van, az köd. A felület a sarkok felé meredeken is emelkedhet.
+// Több csatornánál csak az a hely háttér, ahol egyiken sincs köd.
+// A csillaghalmaz derengése sokkal messzebbre ér, mint ameddig szemmel látszik. Addig tágítja a kört, amíg a gyűrűben
+// a fényesség már nem emelkedik ki a háttérből. Nagy, ködös halmaznál (például M45) nem nyúl a pontokhoz.
+function hkClusterMargin( cells, W, H, size )
+{
+   let core = cells.filter( c => c.d > HK.hatterpont.mag );
+   if ( core.length < 2 || core.length > 0.12*cells.length )
+      return;
+   while ( core.length )
+   {
+      let group = [ core.pop() ];
+      for ( let k = 0; k < group.length; ++k )
+         core = core.filter( c => Math.hypot( c.x - group[k].x, c.y - group[k].y ) > 1.6*size || !group.push( c ) );
+      if ( group.length < 2 )
+         continue;
+      let x = group.reduce( ( a, c ) => a + c.x, 0 )/group.length, y = group.reduce( ( a, c ) => a + c.y, 0 )/group.length;
+      let far = c => Math.hypot( c.x - x, c.y - y ), radius = Math.max( ...group.map( far ) ) + size, most = 0.25*Math.min( W, H );
+      let level = list => hkQuantile( hkSort( list.map( c => c.d ) ), 0.5 ), outer = cells.filter( c => far( c ) >= most && far( c ) < 1.6*most );
+      if ( outer.length < 10 )
+         continue;
+      // A felület a derengés egy részét is követi, ezért a távolabbi gyűrűhöz képest számít az emelkedés.
+      for ( let rest = level( outer ); radius < most; radius += 0.5*size )
+      {
+         let ring = cells.filter( c => far( c ) >= radius && far( c ) < radius + 1.5*size );
+         if ( ring.length > 5 && level( ring ) - rest < HK.hatterpont.gyuru )
+            break;
+      }
+      for ( let c of cells )
+         if ( far( c ) < Math.min( radius, most ) )
+            c.d = c.e = Math.max( c.d, 1000 );
+   }
+}
+
+// Hol van valódi háttér? Sűrű rácson keres csillagmentes foltokat, majd sima felületet illeszt az aljukra:
+// ami jóval fölötte van, az köd. A felület a sarkok felé meredeken is emelkedhet.
 function hkFindBackground( image, target )
 {
    image = hkReader( image );
@@ -660,6 +697,8 @@ function hkFindBackground( image, target )
       c.e = rest[i]/floor;
    } );
    // A kis célpont körül is hagy helyet, hogy a halvány külső részekre ne kerüljön pont.
+   if ( target == "halmaz" )
+      hkClusterMargin( cells, W, H, W/nx );
    if ( target == "galaxis" )
    {
       let core = cells.filter( c => c.d > HK.hatterpont.mag );
@@ -752,16 +791,17 @@ function hkPointsFit( image )
    return hkPoints != null && hkPoints.w == image.width && hkPoints.h == image.height && hkPoints.pont.length >= HK.hatterpont.legalabb;
 }
 
-function hkPointValues( image, list )
+// Sűrűbben méri a foltot, mint a pontok keresése, hogy zajos képen se a zaj döntsön.
+function hkPointValues( image, list, quick )
 {
    let R = hkPointRadius( image.width, image.height );
-   return list.map( p => hkPatch( image, Math.round( p.x*image.width ), Math.round( p.y*image.height ), R ).c );
+   return list.map( p => hkPatch( image, Math.round( p.x*image.width ), Math.round( p.y*image.height ), R, !quick ).c );
 }
 
 // A háttér színe a mintapontokban, csatornánként.
 function hkPointColor( image )
 {
-   let v = hkPointValues( image, hkPoints.pont );
+   let v = hkPointValues( image, hkPoints.pont, true );   // minden mérésnél lefut, ide elég a ritkább minta
    return v[0].map( ( q, k ) => hkQuantile( hkSort( v.map( c => c[k] ) ), 0.5 ) );
 }
 
@@ -780,6 +820,69 @@ function hkPointSpread( image, M )
    };
    return { feny: range( v.map( c => c.reduce( ( a, b ) => a + b, 0 )/c.length ) ),
             szin: v[0].length < 3 ? 0 : Math.max( range( v.map( c => c[1] - ( c[0] + c[2] )/2 ) ), range( v.map( c => c[0] - c[2] ) )/2 ) };
+}
+
+// Mennyi marad meg a célpont körüli halvány fényből az egyes változatokon? 1: mind, 0: semmi, negatív: sötét gyűrű lett belőle.
+// A célpont az első (változatlan) képen a háttérnél jóval fényesebb, összefüggő rész. null: nincs ilyen.
+function hkHaloKept( images )
+{
+   return hkHaloGrid( images, 1 ) || hkHaloGrid( images, 2 );
+}
+
+// fine: kis célpontnál ennyiszer finomabb a rács.
+function hkHaloGrid( images, fine )
+{
+   let D = HK.halofeny, M = hkMeasure( images[0] ), c0 = Math.min( Math.max( M.med - 2.8*M.mad, 0 ), 1 );
+   let m = Math.min( 0.5, Math.max( 1.0e-6, Math.mtf( 0.20, Math.max( M.med - c0, 1.0e-7 ) ) ) );
+   let X = fine*D.racs[0], Y = fine*D.racs[1], R = Math.max( 2, Math.floor( 0.4*images[0].width/X ) ), middle = a => hkQuantile( hkSort( a ), 0.5 );
+   let grids = images.map( v => {
+      let q = hkReader( v ), g = [];
+      for ( let j = 0; j < Y; ++j )
+         for ( let i = 0; i < X; ++i )
+            g.push( Math.mtf( m, Math.min( 1, Math.max( 0, ( hkPatch( q, Math.floor( ( i + 0.5 )*q.width/X ), Math.floor( ( j + 0.5 )*q.height/Y ), R ).feny - c0 )/( 1 - c0 ) ) ) ) );
+      return g;
+   } );
+   let back = middle( grids[0].slice() ), seen = new Set, core = [];
+   for ( let s = 0; s < X*Y; ++s )
+   {
+      if ( seen.has( s ) || grids[0][s] < back + D.kuszob )
+         continue;
+      let part = [ s ];
+      seen.add( s );
+      for ( let n = 0; n < part.length; ++n )
+         for ( let d of [ [ -1, 0 ], [ 1, 0 ], [ 0, -1 ], [ 0, 1 ] ] )
+         {
+            let i = part[n]%X + d[0], j = Math.floor( part[n]/X ) + d[1], t = j*X + i;
+            if ( i >= 0 && i < X && j >= 0 && j < Y && !seen.has( t ) && grids[0][t] >= back + D.kuszob )
+            {
+               seen.add( t );
+               part.push( t );
+            }
+         }
+      if ( part.length > core.length )
+         core = part;
+   }
+   if ( core.length < D.legalabb || core.length > D.legfeljebb*X*Y )
+      return null;
+   let near = [], far = [];
+   for ( let t = 0; t < X*Y; ++t )
+   {
+      let d = Math.min( ...core.map( c => Math.max( Math.abs( c%X - t%X ), Math.abs( Math.floor( c/X ) - Math.floor( t/X ) ) ) ) );
+      if ( d > 0 )
+         ( d <= 2*fine ? near : d > 3*fine ? far : [] ).push( t );
+   }
+   if ( near.length < D.legalabb || far.length < D.legalabb )
+      return null;
+   let extra = grids.map( g => near.reduce( ( a, t ) => a + g[t], 0 )/near.length - middle( far.map( t => g[t] ) ) );
+   return extra[0] < D.jel ? null : extra.map( v => v/extra[0] );
+}
+
+// A változatok mérése a pontokban. Az ajánlás számolja ki, és a táblázat is ezt írja ki, hogy ne kelljen kétszer mérni.
+var hkPointResult = null;
+function hkPointResults( images )
+{
+   let M = images.map( hkMeasure );
+   return { M: M, q: images.map( ( v, k ) => hkPointSpread( v, M[k] ) ), kept: hkTarget == "kitolt" ? null : hkHaloKept( images ) };
 }
 
 // A háttér kivonása a mintapontok alapján. keepColor: csak a modell fényességét vonja ki, a színét nem.
@@ -1346,8 +1449,11 @@ function hkFigures( kind, names, sets, info )
          let c = images.map( q => hkCornerLevels( hkMeasure( q ) ) );
          let f = table( () => [ L( "BF", "TL" ), L( "JF", "TR" ), L( "BA", "BL" ), L( "JA", "BR" ), L( "eltérés", "spread" ), L( "szélek", "edges" ), L( "lila szél", "purple edge" ) ],
                        [ 0, 1, 2, 3 ].map( k => c.map( v => hundred( v[k] ) ) ).concat( [ c.map( v => hundred( Math.max.apply( null, v ) - Math.min.apply( null, v ) ) ), images.map( q => hundred( hkEdgeLevel( hkMeasure( q ) ) ) ), images.map( q => ( 100*hkEdgePurple( hkMeasure( q ) ) ).toFixed( 2 ) ) ] ) );
-         let p = hkPointsFit( images[0] ) ? images.map( q => hkPointSpread( q, hkMeasure( q ) ) ) : null, check = p && hkPoints.proba.length >= HK.hatterpont.legalabb;
-         let g = p ? table( () => [ L( "fényesség", "brightness" ), L( "szín", "color" ) ], [ p.map( v => hundred( v.feny ) ), p.map( v => hundred( v.szin ) ) ] ) : null, count = p ? [ hkPoints.pont.length, hkPoints.proba.length ] : null;
+         let result = hkPointsFit( images[0] ) ? hkPointResult && hkPointResult.q.length == images.length ? hkPointResult : hkPointResults( images ) : null;
+         hkPointResult = null;
+         let p = result ? result.q : null, kept = result ? result.kept : null, check = p && hkPoints.proba.length >= HK.hatterpont.legalabb;
+         let g = p ? table( () => [ L( "fényesség", "brightness" ), L( "szín", "color" ) ].concat( kept ? [ L( "halvány fény", "faint light" ) ] : [] ),
+                            [ p.map( v => hundred( v.feny ) ), p.map( v => hundred( v.szin ) ) ].concat( kept ? [ kept.map( v => Math.round( 100*v ) + "%" ) ] : [] ) ) : null, count = p ? [ hkPoints.pont.length, hkPoints.proba.length ] : null;
          return () => [ String( L( "A sarkok és a szélek közepének fényessége:", "Brightness of the corners and of the middle of the edges:" ) ) ].concat( f(), g ? [ String( check
             ? L( "A háttér ingadozása %1 ellenőrző ponton (a DBE %2 másik pontot használ):", "Variation of the background at %1 check points (DBE uses %2 other points):", count[1], count[0] )
             : L( "A háttér ingadozása a %1 mintapontban (ellenőrző pont nincs elég):", "Variation of the background at the %1 sample points (too few check points):", count[0] ) ) ].concat( g() ) : [] );
@@ -1707,17 +1813,41 @@ var hkSteps = [
       let images = results.map( r => r.win.mainView.image );
       if ( hkPointsFit( images[0] ) && hkPoints.proba.length >= HK.hatterpont.legalabb )
       {
-         let base = hkMeasure( images[0] ), q = images.map( v => hkPointSpread( v, hkMeasure( v ) ) );
-         let score = q.map( ( v, k ) => hkMeasure( images[k] ).zero > base.zero + 0.0005 ? Infinity : v.feny + HK.dbe.szin*v.szin );
+         let result = hkPointResults( images ), base = result.M[0], q = result.q, kept = result.kept;
+         hkPointResult = result;
+         let score = q.map( ( v, k ) => result.M[k].zero > base.zero + 0.0005 ? Infinity : v.feny + HK.dbe.szin*v.szin );
+         // Ami a célpont körüli halvány fényt elviszi, az csak akkor jöhet szóba, ha nélküle erős átmenet maradna.
+         let all = score, lost = null, few = i => false, percent = i => Math.max( 0, Math.round( 100*kept[i] ) );
+         if ( kept )
+         {
+            // Az egyenletes lejtés nem tudja követni a ködöt, ezért az mindig megengedett, és hozzá képest számít a veszteség.
+            let limit = HK.halofeny.marad*Math.min( 1, Math.max( 0, kept[1] ) );
+            few = i => i > 1 && kept[i] < limit;
+            let gentle = score.map( ( v, i ) => few( i ) ? Infinity : v ), a = Math.min( ...score ), b = Math.min( ...gentle );
+            if ( !( b > HK.halofeny.eros && b > 2*a ) )
+            {
+               score = gentle;
+               if ( b > a )
+                  lost = all.indexOf( a );
+            }
+         }
+         let note = answer => {
+            if ( lost !== null && lost != answer.index )
+               answer.miert = L( "%1. A(z) „%2” egyenletesebb lenne, de a célpont körüli halvány fényből csak %3% maradna meg", "%1. “%2” would be more even, but it would keep only %3% of the faint light around the target", answer.miert, variants[lost].nev, percent( lost ) );
+            else if ( few( answer.index ) )
+               answer.miert = L( "%1. A célpont körüli fényből %2% marad meg, de ennek nagy része valószínűleg maga az erős átmenet volt. Nézd meg, hogy a célpont halvány külső részei megmaradtak-e", "%1. %2% of the light around the target is kept, but most of what is gone was probably the strong gradient itself. Check that the faint outer parts of the target survive", answer.miert, percent( answer.index ) );
+            return answer;
+         };
          let best = Math.min.apply( null, score ), names = variants.map( v => v.nev.hu );
          // A kíméletesebb elöl; a DBE a ködöt jobban kíméli, mint a védelem nélküli GradientCorrection.
          let order = [ 0, 1, 2, names.indexOf( "DBE, színtartó" ), names.indexOf( "DBE a pontokkal" ), 4, 5, 3 ].filter( k => k >= 0 && k < score.length );
          let k = order.find( n => score[n] <= Math.max( HK.dbe.tures[0]*best, best + HK.dbe.tures[1] ) );
          let n = v => [ ( 100*q[v].feny ).toFixed( 1 ), ( 100*q[v].szin ).toFixed( 1 ) ];
          if ( k === 0 )
-            return { index: 0, miert: L( "a háttér már egyenletes: az ellenőrző pontokon a fényesség %1, a szín %2 egységnyit ingadozik, és a többi változat sem javít rajta sokat", "the background is already even: at the check points the brightness varies by %1 and the color by %2, and the other variants hardly improve on that", n( 0 )[0], n( 0 )[1] ) };
+            return note( { index: 0, miert: q[0].feny < 0.05 && q[0].szin < 0.05 ? L( "a háttér már egyenletes: az ellenőrző pontokon a fényesség %1, a szín %2 egységnyit ingadozik, és a többi változat sem javít rajta sokat", "the background is already even: at the check points the brightness varies by %1 and the color by %2, and the other variants hardly improve on that", n( 0 )[0], n( 0 )[1] )
+               : L( "a háttér az ellenőrző pontokon ingadozik (fényesség: %1, szín: %2), de ezen egyik változat sem javít sokat. Lehet, hogy néhány pont ködön van: a „Pontok módosítása” gombbal ellenőrizheted", "the background varies at the check points (brightness: %1, color: %2), but none of the variants improves this much. Some points may be on nebulosity: check them with “Edit the points”", n( 0 )[0], n( 0 )[1] ) } );
          if ( k > 0 )
-            return { index: k, miert: L( "ez a legkíméletesebb változat, amely jól kiegyenlíti a hátteret. Az ellenőrző pontokon a fényesség ingadozása %1 helyett %3, a színé %2 helyett %4. Nézd meg, hogy a halvány köd megmarad-e", "this is the gentlest variant that evens out the background well. At the check points the variation is %3 instead of %1 in brightness and %4 instead of %2 in color. Check that the faint nebulosity survives", n( 0 )[0], n( 0 )[1], n( k )[0], n( k )[1] ) };
+            return note( { index: k, miert: L( "ez a legkíméletesebb változat, amely jól kiegyenlíti a hátteret. Az ellenőrző pontokon a fényesség ingadozása %1 helyett %3, a színé %2 helyett %4. Nézd meg, hogy a halvány köd megmarad-e", "this is the gentlest variant that evens out the background well. At the check points the variation is %3 instead of %1 in brightness and %4 instead of %2 in color. Check that the faint nebulosity survives", n( 0 )[0], n( 0 )[1], n( k )[0], n( k )[1] ) } );
       }
       // A mért sarkok és szélek döntenek. A kíméletesebb változat az első, a következő csak akkor kell, ha sokkal jobb.
       let g = hkGradient( M ), A = results.map( r => hkMeasure( r.win.mainView.image ) ), before = hkFrameSpread( A[0] );
@@ -1848,7 +1978,9 @@ var hkSteps = [
             hkExecute( P, win );
          }
       } ) ) ),
-   suggest: M => ( M.p995 > 0.90 )
+   suggest: M => hkTarget == "halmaz"
+      ? { index: 2, miert: L( "a halmaz magjára a végén még rákerülnek a csillagok, ezért kell fölötte a hely. A HDR a magot foltosra szedné szét", "the stars are still to be added on top of the cluster core, so it needs headroom. HDR would break the core up into patches" ) }
+      : ( M.p995 > 0.90 )
       ? { index: 2, miert: L( "a mag majdnem beég. A görbe visszahozza, és nem csinál benne sötét foltot, mint a HDR", "the core is almost burnt out. The curve recovers it without creating dark patches the way HDR does" ) }
       : { index: 3, miert: ( M.p995 > 0.80 ) ? L( "a legfényesebb részek közel vannak a beégéshez", "the brightest parts are close to burning out" ) : L( "részletesebb lesz a köd legfényesebb része, és a kép nem lesz lapos", "the brightest part of the nebula gains detail and the image does not look flat" ) }
 },
@@ -1903,6 +2035,8 @@ var hkSteps = [
          }
       } ) ) ),
    suggest: ( M, state, variants, results ) => {
+      if ( hkTarget == "halmaz" )
+         return { index: 0, miert: L( "csillaghalmaznál nincs köd, amelynek a szálait ki kellene emelni, és a magból sötét foltok lennének", "a star cluster has no nebula filaments to bring out, and the core would get dark patches" ) };
       let A = hkMeasure( results[2].win.mainView.image );
       if ( hkSNR( M ) >= 6 && A.p995 < 0.85 && hkPatches( M, A ) < 1.05*hkPatches( M, M ) && hkDarkPart( results[2].win.mainView.image ) < HK.sotetresz )
          return { index: 2, miert: L( "a szálak jobban kiemelkednek, a háttér pedig a mérés szerint nem lesz tőle foltosabb. Nagyíts rá egy fényes szálra: ha keménynek vagy sötét szegélyűnek látod, válaszd az enyhét", "the filaments stand out more, and according to the measurement the background does not get more patchy. Zoom in on a bright filament: if it looks harsh or has a dark edge, choose the mild one" ) };
@@ -2027,6 +2161,8 @@ var hkSteps = [
          }
       } ) ) ),
    suggest: ( M, state, variants, results ) => {
+      if ( hkTarget == "halmaz" && state.stars )
+         return { index: 0, miert: L( "csillagok nélkül itt csak a háttér színfoltjai erősödnének. A halmaz csillagainak színét az utolsó lépés emeli ki", "without the stars, only the color blotches of the background would get stronger. The last step brings out the colors of the cluster stars" ) };
       let A = hkMeasure( results[2].win.mainView.image ), c = hkCast( A ), patches = hkColorPatches( A );
       let pale = c.green + c.purple < HK.szinfolt && A.magenta < HK.szinfolt && hkChroma( A ) < 0.03;
       if ( pale && patches >= HK.foltos )
