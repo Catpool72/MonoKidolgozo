@@ -24,7 +24,7 @@
 #feature-info  Guided step-by-step processing of linear narrowband masters (H-alpha, SII, OIII) with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided Multichannel Processing";
-var HK_VERSION = "1.30";
+var HK_VERSION = "1.31";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -137,6 +137,7 @@ var HK = {
       surubb:  10,                   // ugyanez kis célpontnál, ahol szinte az egész kép háttér
       legalabb: 8                    // ennyi pont kell a DBE-hez
    },
+   reszletkep: { racs: [ 32, 24 ], emel: 0.02, por: 0.15, legalabb: 0.05, zaj: 1.25, porhatar: 0.15 },   // mérőrács, ennyi világosodás számít, a legsötétebb rész aránya; az ajánláshoz: legkevesebb új köd, legnagyobb szemcse és porvilágosodás
    halofeny: { racs: [ 48, 32 ], kuszob: 0.10, legalabb: 8, legfeljebb: 0.5, jel: 0.02, marad: 0.85, eros: 0.06 },   // a célpont körüli halvány fény: mérőrács, ennyivel fényesebb a célpont a háttérnél, legkevesebb és legnagyobb terület, legkisebb mérhető jel, ennyi maradjon meg belőle, e fölötti ingadozás már erős átmenet
    dbe:      { fok: 2.5, simitas: 0.25, kicsi: 0.05, szin: 1.5, tures: [ 1.3, 0.012 ] },   // fok: hol áll a kíméletességi sorrendben; simítás ködnél és kis célpontnál; a színeltérés súlya; ennyivel lehet rosszabb a legjobbnál egy kíméletesebb változat
    sarok:    0.03,                   // ekkora különbség a sarkok közt már háttérátmenet
@@ -966,7 +967,7 @@ function hkAdvise( old, images, variants )
    if ( lost !== null && lost != k )
       answer.miert = L( "%1. A(z) „%2” egyenletesebb lenne, de a célpont körüli halvány fényből csak %3% maradna meg", "%1. “%2” would be more even, but it would keep only %3% of the faint light around the target", answer.miert, variants[lost].nev, percent( lost ) );
    else if ( few( k ) )
-      answer.miert = L( "%1. Figyelj a célpont körüli halvány fényre, mert csak %2% marad meg belőle, de a kíméletesebb változatok erős átmenetet hagynának", "%1. Watch the faint light around the target: only %2% of it survives, but the gentler variants would leave a strong gradient", answer.miert, percent( k ) );
+      answer.miert = L( "%1. A célpont körüli fényből %2% marad meg, de ennek nagy része valószínűleg maga az erős átmenet volt. Nézd meg, hogy a célpont halvány külső részei megmaradtak-e", "%1. %2% of the light around the target is kept, but most of what is gone was probably the strong gradient itself. Check that the faint outer parts of the target survive", answer.miert, percent( k ) );
    return answer;
 }
 
@@ -1870,6 +1871,8 @@ function hkGridSpread( M )
 // A kép mekkora részén van a háttérnél érezhetően fényesebb köd?
 function hkFilled( M )
 {
+   if ( hkTarget == "kitolt" )
+      return 1;   // ezt te mondtad meg; a mérés a sötét porral teli képnél tévedhet
    let low = hkQuantile( hkSort( M.grid.slice() ), 0.05 );
    return M.grid.filter( v => v > 1.5*low + 0.01 ).length/M.grid.length;
 }
@@ -2097,6 +2100,12 @@ hkGradientStep( "O", L( "Háttér: OIII", "Background: OIII" ) ),
    required: true,
    measure: [ "H", "S", "O" ],
    show: hkShowL,
+   meres: ( variants, results ) => {
+      let g = hkDetailGain( results.map( r => r.w.L.mainView.image ) ), names = variants.map( v => v.nev ), pc = v => Math.round( 100*v ) + "%";
+      return () => [ String( L( "A tiszta H-alfához képest (több köd: a kép mekkora részén lett világosabb; sötét por: ennyivel világosodott ki):", "Compared with H-alpha alone (more nebula: the part of the image that got brighter; dark dust: how much it was brightened):" ) ) ]
+         .concat( hkTable( [ L( "szemcse", "grain" ), L( "több köd", "more nebula" ), L( "sötét por", "dark dust" ) ],
+                           names.map( ( n, i ) => [ ( i + 1 ) + ". " + n, pc( g[i].zaj ), pc( g[i].uj ), ( g[i].por < 0 ? "" : "+" ) + pc( g[i].por ) ] ) ) );
+   },
    variants: state => {
       let mix = ( work, names ) => {
          let win = hkClone( work.w.H, "HK_reszlet" );
@@ -2119,8 +2128,19 @@ hkGradientStep( "O", L( "Háttér: OIII", "Background: OIII" ) ),
                    run: work => mix( work, hkChannels( work.w ) ) } );
       return v;
    },
-   suggest: ( M, state ) => {
-      if ( state.w.O )
+   suggest: ( M, state, variants, results ) => {
+      // A kész változat dönt: az OIII csak akkor kell, ha valóban több ködöt ad, nem lesz tőle szemcsés a kép, és a por is sötét marad.
+      if ( state.w.O && results && results.length > 1 && results.every( r => r.L ) )
+      {
+         let g = hkDetailGain( results.map( r => r.L.mainView.image ) )[1], D = HK.reszletkep, pc = v => Math.round( 100*v );
+         if ( g.uj >= D.legalabb && g.zaj <= D.zaj && g.por <= D.porhatar )
+            return { index: 1, miert: L( "az OIII a kép kb. %1%-án több ködöt ad, a kép nem lesz szemcsésebb tőle, és a sötét por is sötét marad", "OIII adds nebulosity in about %1% of the image, the image does not get grainier, and the dark dust stays dark", pc( g.uj ) ) };
+         if ( g.uj >= D.legalabb )
+            return { index: 0, miert: g.zaj > D.zaj
+               ? L( "az OIII a kép kb. %1%-án több ködöt adna, de helyenként szemcsésebb lenne tőle a kép (%2%). A színét így is megadja", "OIII would add nebulosity in about %1% of the image, but it would make the image grainier in places (%2%). It still provides its color", pc( g.uj ), pc( g.zaj ) )
+               : L( "az OIII a kép kb. %1%-án több ködöt adna, de a sötét port is kivilágosítaná (+%2%). A színét így is megadja", "OIII would add nebulosity in about %1% of the image, but it would also brighten the dark dust (+%2%). It still provides its color", pc( g.uj ), pc( g.por ) ) };
+      }
+      else if ( state.w.O )
       {
          // Azoknak a mezőknek az aránya, ahol az OIII a H-alfánál jóval fényesebb.
          // A H-alfában sötét mezők nem számítanak, mert ott az OIII többnyire csak háttér.
@@ -2336,6 +2356,9 @@ hkGradientStep( "O", L( "Háttér: OIII", "Background: OIII" ) ),
                best = k;
          if ( best > 0 && corner[0] > 0.03 )
             return { index: best, miert: L( "a négy sarok színe így közelebb kerül egymáshoz, és a köd színei nem fakulnak ki", "this brings the colors of the four corners closer together, and the colors of the nebula do not fade" ) };
+         // A sarkok közelednének, de a kép fakulna: ezt ne nevezzük hatástalan javításnak.
+         if ( corner.some( ( c, k ) => k > 0 && c < HK.sarokszin*corner[0] && chroma[k] <= 0.93*chroma[0] ) )
+            return { index: 0, miert: L( "a javítás egyformábbá tenné a sarkok színét, de közben a köd színei is fakulnának. A színkülönbség lehet a köd saját színe is", "the correction would even out the colors of the corners, but the colors of the nebula would fade too. The difference may be the color of the nebula itself" ) };
          return { index: 0, miert: L( "van színkülönbség a két oldal között, de a javítás sem csökkentette sokkal. Ez lehet a köd saját színe is", "the two sides differ in color, but the correction did not reduce this by much. It may be the color of the nebula itself" ) };
       }
       return { index: i, miert: L( "a háttér színe nem egyenletes, és ez az eltérést %1%-ára csökkenti", "the color of the background is uneven, and this reduces the difference to %1%", ( 100*d[i]/d[0] ).toFixed( 0 ) ) };
@@ -4733,10 +4756,40 @@ function hkApplicable( step, state )
 }
 
 // Egy lépés változatainak mért adatai; null, ha ennél a lépésnél nincs mit mérni.
+// Mit ad hozzá a részletkép egy változata a tiszta H-alfához?
+// zaj: a szemcse a legjobban elzajosodott tizedben; uj: a kép mekkora részén lett világosabb a köd; por: a legsötétebb részek közül a leginkább kivilágosodottak mennyivel lettek világosabbak.
+function hkDetailGain( images )
+{
+   let X = HK.reszletkep.racs[0], Y = HK.reszletkep.racs[1];
+   let grids = images.map( v => {
+      let q = hkReader( v ), W = q.width, H = q.height, R = Math.max( 2, Math.floor( 0.4*W/X ) ), step = Math.max( 1, Math.floor( R/10 ) ), g = [];
+      for ( let j = 0; j < Y; ++j )
+         for ( let i = 0; i < X; ++i )
+         {
+            let x0 = Math.floor( ( i + 0.5 )*W/X ), y0 = Math.floor( ( j + 0.5 )*H/Y ), values = [], jumps = [];
+            for ( let y = Math.max( 0, y0 - R ); y <= Math.min( H - 1, y0 + R ); y += step )
+               for ( let x = Math.max( 0, x0 - R ); x < Math.min( W - 1, x0 + R ); x += step )
+               {
+                  let a = q.sample( x, y, 0 );
+                  values.push( a );
+                  jumps.push( Math.abs( q.sample( x + 1, y, 0 ) - a ) );
+               }
+            g.push( { feny: hkQuantile( hkSort( values ), 0.5 ), zaj: jumps.reduce( ( a, b ) => a + b, 0 )/Math.max( jumps.length, 1 ) } );
+         }
+      return g;
+   } );
+   let base = grids[0], order = hkSort( base.map( c => c.feny ) ), dark = hkQuantile( order, HK.reszletkep.por );
+   return grids.map( g => ( {
+      zaj: hkQuantile( hkSort( g.map( ( c, i ) => c.zaj/Math.max( base[i].zaj, 1.0e-6 ) ) ), 0.9 ),
+      uj: g.filter( ( c, i ) => base[i].feny > dark && c.feny - base[i].feny > HK.reszletkep.emel ).length/g.length,
+      por: hkQuantile( hkSort( g.map( ( c, i ) => base[i].feny <= dark ? c.feny/Math.max( base[i].feny, 1.0e-6 ) - 1 : null ).filter( v => v !== null ) ), 0.85 )
+   } ) );
+}
+
 function hkStepFigures( step, state, variants, results, M )
 {
    if ( step.meres )
-      return step.meres( variants );
+      return step.meres( variants, results );
    if ( step.points )
       return hkJoinFigures( hkPointFigures( results.map( r => r.w[step.channel].mainView.image ), variants ), hkStepTables( step, state, variants, results, M ) );
    return hkStepTables( step, state, variants, results, M );

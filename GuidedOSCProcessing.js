@@ -22,7 +22,7 @@
 #feature-info  Guided step-by-step processing of a linear one-shot-color (OSC) image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided OSC Processing";
-var HK_VERSION = "1.31";
+var HK_VERSION = "1.32";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -2365,6 +2365,8 @@ function hkSCNR( win, amount )
 // A kép mekkora részén van a háttérnél érezhetően fényesebb célpont?
 function hkFilled( M )
 {
+   if ( hkTarget == "kitolt" )
+      return 1;   // ezt te mondtad meg; a mérés a sötét porral teli képnél tévedhet
    let low = hkQuantile( hkSort( M.grid.slice() ), 0.05 );
    return M.grid.filter( v => v > 1.5*low + 0.01 ).length/M.grid.length;
 }

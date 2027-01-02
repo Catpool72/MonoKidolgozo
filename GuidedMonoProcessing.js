@@ -22,7 +22,7 @@
 #feature-info  Guided step-by-step processing of a linear mono image with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided Mono Processing";
-var HK_VERSION = "1.23";
+var HK_VERSION = "1.24";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -938,7 +938,7 @@ function hkAdvise( old, images, variants )
    if ( lost !== null && lost != k )
       answer.miert = L( "%1. A(z) „%2” egyenletesebb lenne, de a célpont körüli halvány fényből csak %3% maradna meg", "%1. “%2” would be more even, but it would keep only %3% of the faint light around the target", answer.miert, variants[lost].nev, percent( lost ) );
    else if ( few( k ) )
-      answer.miert = L( "%1. Figyelj a célpont körüli halvány fényre, mert csak %2% marad meg belőle, de a kíméletesebb változatok erős átmenetet hagynának", "%1. Watch the faint light around the target: only %2% of it survives, but the gentler variants would leave a strong gradient", answer.miert, percent( k ) );
+      answer.miert = L( "%1. A célpont körüli fényből %2% marad meg, de ennek nagy része valószínűleg maga az erős átmenet volt. Nézd meg, hogy a célpont halvány külső részei megmaradtak-e", "%1. %2% of the light around the target is kept, but most of what is gone was probably the strong gradient itself. Check that the faint outer parts of the target survive", answer.miert, percent( k ) );
    return answer;
 }
 

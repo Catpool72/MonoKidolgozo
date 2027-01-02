@@ -110,7 +110,7 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 
 **Semleges háttér:** a nyújtás a kép sötét részeihez igazítja a három csatornát, nem a teljes kép közepes fényességéhez. Így akkor sem lesz színes a háttér, ha egy kék vagy vörös köd a kép nagy részét kitölti. Ha pontosabban szeretnéd, a zajszűrés előtt megállhatsz, és egy ködmentes preview-val magad is lefuttathatod a BackgroundNeutralizationt.
 
-**Háttér színe maszkkal:** egy maszk védi a célpontot, és csak a háttér színessége csökken. A leválasztott csillagokat nem érinti. Háromféle maszk közül választhatsz:
+**Háttér színe maszkkal:** egy maszk védi a célpontot, és csak a háttér színessége csökken. A leválasztott csillagokat nem érinti. Háromféle maszk közül választhatsz: Ha induláskor azt adod meg, hogy a köd vagy a por kitölti a képet, a script nem szürkíti ki a halvány részeket háttérként: ezt a mérésnél is előbbre veszi.
 - **Enyhe, Közepes, Erős:** a maszk a kép fényességéből készül. Sötét hátterű képhez való, például galaxishoz.
 - **Gyenge színek, enyhe és erős:** a maszk a színesség alapján dönt, és csak ott veszi vissza a színt, ahol az gyenge. Képet kitöltő, poros ködnél is használható. A halvány por színéből is elvesz valamennyit, az erős változatnál pedig a háttér élénkebb foltjai kitűnhetnek a szürke környezetből, ezért a script az enyhét ajánlja.
 - **Erős, magasabb küszöb:** szintén a fényesség alapján dönt, de a háttérnél kicsit világosabb színfoltokat is eléri. Kis célponthoz, például galaxishoz való. A célpont leghalványabb széle is szürkébb lesz tőle.
@@ -153,7 +153,7 @@ A részletet az L adja (nélküle az R, a G és a B átlaga), a színt a kalibr�
 
 **Lila elszíneződés:** ahol a zöld csatorna gyengébb (például flathiba miatt), ott a halvány részeken lilás derengés maradhat. A „Csak a halvány részekről” ezt kiveszi, a galaxisok fényes, rózsaszín hidrogénes csomóit pedig egy fényességmaszkkal megvédi. Halvány rózsaszín ködnél hagyd ki ezt a lépést, mert ott ez a szín valódi lehet.
 
-**Háttér színe maszkkal:** a script a részletkép fényességéből maszkot készít, amely a galaxist vagy a ködöt védi, és csak a háttér színességét csökkenti. Így eltűnnek a háttér színfoltjai, a célpont színe pedig megmarad. A leválasztott csillagokat nem érinti. Ha a célpont kitölti a képet, a script a változatlant ajánlja; ha valódi, halvány por van körülötte, válassz enyhébbet.
+**Háttér színe maszkkal:** a script a részletkép fényességéből maszkot készít, amely a galaxist vagy a ködöt védi, és csak a háttér színességét csökkenti. Így eltűnnek a háttér színfoltjai, a célpont színe pedig megmarad. A leválasztott csillagokat nem érinti. Ha a célpont kitölti a képet, a script a változatlant ajánlja; ha valódi, halvány por van körülötte, válassz enyhébbet. Ha induláskor azt adod meg, hogy a köd vagy a por kitölti a képet, a script nem szürkíti ki a halvány részeket háttérként: ezt a mérésnél is előbbre veszi.
 
 **Csillagok színe:** az erősítés előtt a script kiveszi a csillagokból a lila színhibát. Galaxisnál nézd meg a rózsaszín hidrogénes csomókat is: ha a StarXTerminator csillagnak vette őket, kifehéredhetnek. A „Változatlan” megtartja a színüket.
 
@@ -204,7 +204,7 @@ A részletet egy éles mono kép adja (többnyire a H-alfa), a színt a kissé e
 | 25 | Csillagok visszatétele | HistogramTransformation, SCNR, PixelMath |
 | 26 | Csillagok színe | CurvesTransformation, PixelMath |
 
-**Háttér színe maszkkal:** a script a részletkép fényességéből maszkot készít, amely a célpontot védi, és csak a háttér színességét csökkenti. Kis célpontnál hasznos, például planetáris ködnél. A script a változatlant ajánlja, ha a köd kitölti a képet, ha halvány derengés van a célpont körül, vagy ha a „Por és háttér színe” lépésben sötétkék hátteret választottál, mert azt kiszürkítené.
+**Háttér színe maszkkal:** a script a részletkép fényességéből maszkot készít, amely a célpontot védi, és csak a háttér színességét csökkenti. Kis célpontnál hasznos, például planetáris ködnél. A script a változatlant ajánlja, ha a köd kitölti a képet, ha halvány derengés van a célpont körül, vagy ha a „Por és háttér színe” lépésben sötétkék hátteret választottál, mert azt kiszürkítené. Ha induláskor azt adod meg, hogy a köd vagy a por kitölti a képet, a script nem szürkíti ki a halvány részeket háttérként: ezt a mérésnél is előbbre veszi.
 
 **Paletták:** három csatornával SHO, Foraxx, HSO és HOO; H-alfa + OIII képből HOO és dinamikus HOO; H-alfa + SII képből vörös köd, meleg vörös köd, HSS és SHH. A **Saját keverés...** gombbal százalékban is megadhatod, melyik csatornából mennyi kerüljön a vörösbe, a zöldbe és a kékbe.
 
@@ -401,7 +401,7 @@ Save the finished image at the end, because the script does not save it.
 
 **Neutral background:** the stretch aligns the three channels to the dark parts of the image, not to the median of the whole image. The background stays neutral even if a blue or red nebula fills much of the frame. For more control, you can pause before the noise reduction and run BackgroundNeutralization yourself with a preview on an area without nebulosity.
 
-**Background color with a mask:** a mask protects the target, and only the background loses color. Separated stars are not affected. There are three kinds of masks:
+**Background color with a mask:** a mask protects the target, and only the background loses color. Separated stars are not affected. There are three kinds of masks: If you set at the start that nebulosity or dust fills the frame, the script trusts this more than its own measurement, and it does not treat the faint parts as background.
 - **Mild, Medium, Strong:** the mask is made from the brightness of the image. Use it for images with a dark background, such as galaxies.
 - **Weak colors, mild and strong:** the mask follows color and only reduces it where it is weak. It also works for dusty nebulae that fill the frame. It takes some color from faint dust as well, and with the strong variant the more vivid patches of the background may stand out from the gray around them, so the script recommends the mild one.
 - **Strong, higher threshold:** this mask also follows brightness, but reaches color patches slightly above the background too. Use it for small targets such as galaxies. The faintest outskirts of the target also turn greyer.
@@ -444,7 +444,7 @@ L provides the detail (without it, the average of R, G and B), and R, G and B, c
 
 **Purple cast:** where the green channel is weaker (for example because of a flat-field error), a purplish glow can remain in the faint parts. “Faint parts only” removes it and protects the bright pink hydrogen regions of galaxies with a brightness mask. Skip this step for faint pink nebulae, where the color may be real.
 
-**Background color with a mask:** the script makes a mask from the brightness of the detail image. It protects the galaxy or nebula, and only the background loses color. The color patches of the background disappear while the target keeps its color. Separated stars are not affected. If the target fills the frame, the script recommends leaving the image unchanged; if there is real faint dust around it, choose a milder variant.
+**Background color with a mask:** the script makes a mask from the brightness of the detail image. It protects the galaxy or nebula, and only the background loses color. The color patches of the background disappear while the target keeps its color. Separated stars are not affected. If the target fills the frame, the script recommends leaving the image unchanged; if there is real faint dust around it, choose a milder variant. If you set at the start that nebulosity or dust fills the frame, the script trusts this more than its own measurement, and it does not treat the faint parts as background.
 
 **Star color:** before strengthening the colors, the script removes the purple cast from the stars. For a galaxy, check the pink hydrogen regions too: if StarXTerminator took them for stars, they may turn white. “Unchanged” keeps their color.
 
@@ -495,7 +495,7 @@ A sharp mono image (usually H-alpha) provides the detail, slightly blurred chann
 | 25 | Star recombination | HistogramTransformation, SCNR, PixelMath |
 | 26 | Star color | CurvesTransformation, PixelMath |
 
-**Background color with a mask:** the script makes a mask from the brightness of the detail image. It protects the target, and only the background loses color. It is useful for small targets such as planetary nebulae. The script recommends leaving the image unchanged if the nebula fills the frame, if there is a faint glow around the target, or if you chose the navy background in the “Dust and background tone” step, because the mask would turn it gray.
+**Background color with a mask:** the script makes a mask from the brightness of the detail image. It protects the target, and only the background loses color. It is useful for small targets such as planetary nebulae. The script recommends leaving the image unchanged if the nebula fills the frame, if there is a faint glow around the target, or if you chose the navy background in the “Dust and background tone” step, because the mask would turn it gray. If you set at the start that nebulosity or dust fills the frame, the script trusts this more than its own measurement, and it does not treat the faint parts as background.
 
 **Palettes:** SHO, Foraxx, HSO and HOO with three channels; HOO and dynamic HOO from H-alpha + OIII; red nebula, warm red nebula, HSS and SHH from H-alpha + SII. With the **Custom mix...** button you can set how many percent of each channel goes into red, green and blue.
 
