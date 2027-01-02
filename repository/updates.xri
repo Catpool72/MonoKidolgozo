@@ -5,8 +5,8 @@
       <p>https://github.com/Catpool72/MonoKidolgozo</p>
    </description>
    <platform os="all" arch="noarch" version="1.9.4:1.9.9">
-      <package fileName="202701010953-GuidedMonoProcessing.zip" sha1="ecc33871586abdd5ec6115aee9e7c8aa88bbd699" type="script" releaseDate="202701010953">
-         <title>Guided Mono Processing 1.22</title>
+      <package fileName="202701021557-GuidedMonoProcessing.zip" sha1="5ae158f8e68171d45d5e325974f826525f94697a" type="script" releaseDate="202701021557">
+         <title>Guided Mono Processing 1.23</title>
          <description>
             <p>Guided step-by-step processing of a linear mono image with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
@@ -21,16 +21,16 @@
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
-      <package fileName="202701010953-GuidedLRGBProcessing.zip" sha1="e312de317aa79d17df95cf2e05befe456a7a3c89" type="script" releaseDate="202701010953">
-         <title>Guided LRGB Processing 1.9</title>
+      <package fileName="202701021557-GuidedLRGBProcessing.zip" sha1="83ced4c83253be1c5c8110d387e9a665bcfb3d47" type="script" releaseDate="202701021557">
+         <title>Guided LRGB Processing 1.10</title>
          <description>
             <p>Guided step-by-step processing of linear mono LRGB masters with side-by-side variants. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
             <p>After installation the script appears under Script &gt; Utilities &gt; Guided Processing.</p>
          </description>
       </package>
-      <package fileName="202701010953-GuidedMultichannelProcessing.zip" sha1="e4cbf8183b8d67f2738ead0e65b79138e1e3a7eb" type="script" releaseDate="202701010953">
-         <title>Guided Multichannel Processing 1.29</title>
+      <package fileName="202701021557-GuidedMultichannelProcessing.zip" sha1="405abea4cef58925b8626b06b4775cda10dfb04e" type="script" releaseDate="202701021557">
+         <title>Guided Multichannel Processing 1.30</title>
          <description>
             <p>Guided step-by-step processing of linear narrowband masters (H-alpha, SII, OIII), with optional RGB stars. The user interface is available in Hungarian and English.</p>
             <p>Requires BlurXTerminator, NoiseXTerminator and StarXTerminator.</p>
@@ -53,8 +53,8 @@
             <p>After installation the script appears under Script &gt; Utilities.</p>
          </description>
       </package>
-      <package fileName="202701020930-AstroImageCheck.zip" sha1="af9d5bd9513d61ed8b797a22170779c35c3f42a4" type="script" releaseDate="202701020930">
-         <title>Astro Image Check 1.1</title>
+      <package fileName="202701021557-AstroImageCheck.zip" sha1="abd71a704f4995a96fdabcad5055434d73e6fb1c" type="script" releaseDate="202701021557">
+         <title>Astro Image Check 1.2</title>
          <description>
             <p>Measures an unprocessed master or a finished astrophoto and explains what is good, what needs attention and what to do. The user interface is available in Hungarian and English.</p>
             <p>No additional modules are required.</p>

@@ -14,7 +14,7 @@
 #feature-info  Measures an unprocessed master or a finished astrophoto and explains what is good, what needs attention and what to do (user interface in Hungarian and English).
 
 var HK_TITLE   = "Astro Image Check";
-var HK_VERSION = "1.1";
+var HK_VERSION = "1.2";
 
 // Közös a Guided scriptekkel, így a nyelvet csak egyszer kell kiválasztani.
 var HK_LANG_KEY = "GuidedMonoProcessing/language";
@@ -1100,7 +1100,7 @@ function hkJudge( M, info )
       {
          let r = corners.map( k => z[k].fwhm/z[4].fwhm ), worst = Math.max( ...r ), best = Math.min( ...r ), dx = r[1] + r[3] - r[0] - r[2], dy = r[2] + r[3] - r[0] - r[1], far = Math.max( Math.abs( dx ), Math.abs( dy ), 1.0e-9 ), tilt = worst/best > 1.18, all = best > 1.1;
          add( "sarok", L( "Csillagok a sarkokban", "Stars in the corners" ), L( "legfeljebb %1-szoros", "up to %1×", hkNumber( worst, 2 ) ), raw ? rate( Math.max( worst, worst/best ), 1.18, 1.40 ) : Math.min( 1, rate( worst, 1.25, 1.6 ) ),
-              worst < 1.18 && !tilt ? L( "A sarkokban is hasonló méretűek, mint középen.", "They are about the same size in the corners as in the middle." )
+              worst < 1.18 && ( !tilt || !raw ) ? L( "A sarkokban sem nagyobbak feltűnően, mint középen.", "They are not noticeably larger in the corners than in the middle." )
                  : tilt && !all ? L( "A %1 részen a legnagyobbak, a szemközti oldalon kisebbek. Ez a szenzor dőlésére vagy kollimációs hibára utal.", "They are largest in the %1 part and smaller on the opposite side. This points to sensor tilt or collimation.", hkPlace( dx/far, dy/far ) )
                  : L( "Minden sarokban nagyobbak, mint középen. Ez a korrektor távolságára vagy képmező-görbületre utal.", "They are larger in every corner than in the middle. This points to the corrector spacing or field curvature." ),
               L( "Nézd meg a „Sarkok és közép” nézetet. A felszerelésen a dőlést és a korrektor távolságát érdemes ellenőrizni.", "Look at the “Corners and center” view. On the equipment, check the tilt and the corrector spacing." ) );
@@ -1583,6 +1583,19 @@ function hkSaveState( state )
    }
 }
 
+function hkClearState()
+{
+   try
+   {
+      if ( File.exists( hkStatePath() ) )
+         File.remove( hkStatePath() );
+   }
+   catch ( e )
+   {
+      console.warningln( "** " + L( "Az előző eredményt nem sikerült törölni: %1", "Could not clear the previous result: %1", e ) );
+   }
+}
+
 function hkLoadState()
 {
    try
@@ -1816,6 +1829,7 @@ class HKCheckDialog extends Dialog
       this.hkDetails.setScaledMinSize( 560, 110 );
 
       this.hkSaveButton = button( () => this.hkSave() );
+      this.hkForgetButton = button( () => this.hkForget() );
       this.hkCloseButton = button( () => this.ok() );
 
       // Háromszög: a munkaterületre húzva ikont készít a scriptből, onnan később is indítható.
@@ -1859,7 +1873,7 @@ class HKCheckDialog extends Dialog
       this.sizer.add( top );
       this.sizer.add( row( this.hkKindLabel, this.hkKindBox, this.hkTargetLabel, this.hkTargetBox, null, this.hkStartButton ) );
       this.sizer.add( middle, 100 );
-      this.sizer.add( this.hkIcon ? row( this.hkIcon, this.hkSaveButton, null, this.hkCloseButton ) : row( this.hkSaveButton, null, this.hkCloseButton ) );
+      this.sizer.add( this.hkIcon ? row( this.hkIcon, this.hkSaveButton, this.hkForgetButton, null, this.hkCloseButton ) : row( this.hkSaveButton, this.hkForgetButton, null, this.hkCloseButton ) );
       this.hkShown = 0;
       // Az előző futás eredménye: ehhez képest mutatja majd, mi változott.
       let last = hkLoadState();
@@ -1920,6 +1934,8 @@ class HKCheckDialog extends Dialog
       if ( this.hkIcon )
          this.hkIcon.toolTip = L( "Húzd a munkaterületre, és ikon lesz a scriptből.", "Drag it to the workspace to make an icon of the script." );
       this.hkSaveButton.text = L( "Jelentés mentése txt-be...", "Save report as txt..." );
+      this.hkForgetButton.text = L( "Előző mérés elfelejtése", "Forget previous" );
+      this.hkForgetButton.toolTip = L( "Törli a korábbi mérések eredményét, így a script nem hasonlítja hozzájuk a mostani képet. A képekhez nem nyúl.", "Clears the results of earlier measurements, so the current image is no longer compared with them. The images are not touched." );
       this.hkCloseButton.text = L( "Bezárás", "Close" );
       [ L( "Értékelés", "Rating" ), L( "Mit nézett", "What" ), L( "Mért érték", "Measured" ), L( "Előző mérés", "Previous" ) ].forEach( ( t, i ) => this.hkList.setHeaderText( i, t ) );
       // Nyelvváltáskor a szövegek a mérésből újra elkészülnek.
@@ -1936,6 +1952,7 @@ class HKCheckDialog extends Dialog
       this.hkCompared = R && old ? R.valtozas || null : null;
       this.hkList.clear();
       this.hkSaveButton.enabled = R != null;
+      this.hkForgetButton.enabled = this.hkPrevious != null;
       if ( !R )
       {
          this.hkSummary.text = L( "<p>Válassz egy megnyitott képet vagy egy fájlt, és nyomd meg a <b>Kiértékelés</b> gombot. A script csak mér, a képhez nem nyúl.</p><p>A legutóbbi mérést megjegyzi. Ha módosítod a képet, vagy másikat választasz, a következő kiértékelésnél megmutatja, mi javult, mi romlott, és a képen hol van különbség.</p>",
@@ -1965,6 +1982,7 @@ class HKCheckDialog extends Dialog
       }
       let top = hkTop( R.items, 3 );
       this.hkSummary.text = "<p><b>" + hkEscape( R.name ) + "</b><br/>" + hkVerdict( R.M, R.items ) + ( R.azonos ? "<br/><b>" + L( "Újramértem, de a kép nem változott a legutóbbi mérés óta.", "Measured again, but the image has not changed since the last measurement." ) + "</b> " + L( "Ha módosítottad, nézd meg, hogy a teljes képre alkalmaztad-e, és nem egy előnézetre.", "If you did change it, check that you applied the process to the whole image and not to a preview." ) : "" ) + ( old ? "<br/>" + this.hkChanges( R, old ) : "" ) + "</p>" +
+         ( R.masik ? "<p>" + L( "Az előző mérés (%1) más képmezőről készült, ezért nem hasonlítottam hozzá.", "The previous measurement (%1) shows a different field, so I did not compare with it.", hkEscape( R.masik ) ) + "</p>" : "" ) +
          ( top.length ? "<p><b>" + L( "Ezekkel kezdd:", "Start with these:" ) + "</b><br/>" + top.map( ( t, i ) => ( i + 1 ) + ". <b>" + t.nev + ":</b> " + t.tanacs ).join( "<br/>" ) + "</p>"
                       : "<p>" + L( "Nem találtam olyat, amin változtatni kellene.", "I found nothing that needs to be changed." ) + "</p>" );
       this.hkDetails.text = L( "<p>Kattints egy sorra a magyarázatért.</p>", "<p>Click a row for an explanation.</p>" );
@@ -2071,6 +2089,12 @@ class HKCheckDialog extends Dialog
          {
             this.hkPrevious.items = hkJudge( this.hkPrevious.M, this.hkPrevious.info );
             R.valtozas = hkCompare( R, this.hkPrevious );
+            // Másik kép, és nem illeszthető erre: más célpontról készült, ezért nincs értelme összevetni.
+            if ( !R.valtozas && this.hkPrevious.key != R.key && R.M.linear == this.hkPrevious.M.linear )
+            {
+               R.masik = this.hkPrevious.name;
+               this.hkPrevious = null;
+            }
          }
          this.hkResult = R;
          hkSaveState( { kind: this.hkKind, target: this.hkTarget, result: R, previous: this.hkPrevious } );
@@ -2092,6 +2116,24 @@ class HKCheckDialog extends Dialog
          this.hkStartButton.enabled = true;
          this.hkStartButton.text = L( "Kiértékelés", "Evaluate" );
       }
+   }
+
+   // A korábbi mérések törlése: a mostani eredmény marad, és a következő mérés már csak ehhez hasonlít.
+   hkForget()
+   {
+      this.hkPrevious = null;
+      this.hkLast = null;
+      if ( this.hkResult )
+      {
+         this.hkResult.valtozas = null;
+         this.hkResult.azonos = false;
+         this.hkResult.masik = "";
+         hkSaveState( { kind: this.hkKind, target: this.hkTarget, result: this.hkResult, previous: null } );
+      }
+      else
+         hkClearState();
+      this.hkFill();
+      this.hkView( this.hkShown );
    }
 
    hkSave()

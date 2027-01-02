@@ -23,7 +23,7 @@
 #feature-info  Guided step-by-step processing of linear mono LRGB masters with side-by-side variants (user interface in Hungarian and English).
 
 var HK_TITLE   = "Guided LRGB Processing";
-var HK_VERSION = "1.9";
+var HK_VERSION = "1.10";
 
 // ---------------------------------------------------------------------------
 // NYELV / LANGUAGE
@@ -103,6 +103,7 @@ var HK = {
       { nev: L( "Erős élesítés", "Strong sharpening" ),       correct_only: false, stars: 0.60, nonstellar: 0.90 }
    ],
    noisex:   [ 0.35, 0.50, 0.70 ],   // zajszűrés a lineáris, csillagtalan képen
+   gyengeszin: 5,                    // ennél gyengébb jelű színes képet a NoiseXTerminator helyett elmosás simít
    // Nyújtás: [ a háttér (medián) célszintje, a legfényesebb 1% határának célszintje ]
    nyujtas:  [ [ 0.14, 0.46 ], [ 0.17, 0.55 ], [ 0.21, 0.63 ] ],
    // Fényes részek görbével: [ bemenet, kimenet ] pontok, enyhe és erős változat
@@ -120,6 +121,23 @@ var HK = {
    arnyalat: 0.60,                   // barna por, kék háttér: ColorSaturation mértéke
    porfeny:  [ 0.30, 0.55 ],         // porfelhők világosítása
    lila:     [ 0.50, 1.00 ],         // a lila kivétele: SCNR mértéke az invertált képen
+   hatterpont: {                     // a háttér mintapontjainak keresése
+      csillag: 4.5,                  // ekkora csúcstól csillag van a foltban (a folt szórásának többszöröse)
+      felso:   0.05,                 // a sima felület fölötti pontok súlya; kis érték: az alsó burkolót követi
+      hatar:   { auto: 2.5, galaxis: 3, halmaz: 3, kod: 2.5, kitolt: 2 },   // ennyivel lehet egy háttérpont a felület fölött
+      also:    -2.5,                 // ennél sötétebb folt porsáv lehet
+      sarok:   25,                   // ennél fényesebb sarokban köd van
+      mag:     8,                    // ennél fényesebb mezők alkotják a galaxist
+      kar:     2,                    // a galaxis méretének ennyiszerese marad ki körülötte, hogy a külső karokra ne kerüljön pont
+      gyuru:   0.3,                  // eddig tart a csillaghalmaz derengése (a háttér szórásának többszöröse)
+      szel:    6,                    // ennél fényesebb szélső szakaszban köd van
+      eleg:    45,                   // ennél kevesebb talált foltnál engedékenyebb
+      blokk:   7,                    // ennyi részre osztja a képet, részenként legfeljebb egy pont
+      surubb:  10,                   // ugyanez kis célpontnál, ahol szinte az egész kép háttér
+      legalabb: 8                    // ennyi pont kell a DBE-hez
+   },
+   halofeny: { racs: [ 48, 32 ], kuszob: 0.10, legalabb: 8, legfeljebb: 0.5, jel: 0.02, marad: 0.85, eros: 0.06 },   // a célpont körüli halvány fény: mérőrács, ennyivel fényesebb a célpont a háttérnél, legkevesebb és legnagyobb terület, legkisebb mérhető jel, ennyi maradjon meg belőle, e fölötti ingadozás már erős átmenet
+   dbe:      { fok: 2.5, simitas: 0.25, kicsi: 0.05, szin: 1.5, tures: [ 1.3, 0.012 ] },   // fok: hol áll a kíméletességi sorrendben; simítás ködnél és kis célpontnál; a színeltérés súlya; ennyivel lehet rosszabb a legjobbnál egy kíméletesebb változat
    sarok:    0.03,                   // ekkora különbség a sarkok közt már háttérátmenet
    sarokszinhatar: 0.02,             // színes kép: ekkora sarokeltérés fölött jöhet az íves felület az egyenletes lejtés helyett
    sarokszin: 0.80,                  // színátmenet: ennyi részére csökkenjen a sarkok eltérése
@@ -423,6 +441,7 @@ function hkMeasureImage( image )
       med: med,
       mad: 1.4826*hkQuantile( hkSort( all.map( v => Math.abs( v - med ) ) ), 0.5 ),
       channels: channels,
+      back: C.length == 3 && hkPointsFit( image ) ? hkPointColor( image ) : null,   // a háttér színe a mintapontokban
       green: green,
       magenta: magenta,
       grids: grids,
@@ -484,6 +503,489 @@ function hkBlackBorder( image )
 }
 
 // ---------------------------------------------------------------------------
+// HÁTTÉRPONTOK
+// ---------------------------------------------------------------------------
+
+// Mi van a képen? Az indító ablakban adható meg; "auto": a script dönti el a mérésekből.
+var HK_TARGETS = [
+   { id: "auto",    nev: L( "Nem adom meg, döntsön a script", "Not specified, let the script decide" ) },
+   { id: "galaxis", nev: L( "Galaxis vagy más kis célpont", "Galaxy or another small target" ) },
+   { id: "halmaz",  nev: L( "Csillaghalmaz", "Star cluster" ) },
+   { id: "kod",     nev: L( "Köd, körülötte sötét háttérrel", "Nebula with dark background around it" ) },
+   { id: "kitolt",  nev: L( "Köd vagy por, amely kitölti a képet", "Nebula or dust that fills the frame" ) }
+];
+var hkTarget = "auto";
+
+// A háttér mintapontjai a kép arányában, és a kép mérete, amelyhez tartoznak. null: nincsenek.
+// pont: ezekre illeszkedik a DBE; proba: csak az ellenőrzéshez, a DBE ezeket nem látja.
+var hkPoints = null;
+
+function hkTargetName( id )
+{
+   return HK_TARGETS[Math.max( 0, HK_TARGETS.findIndex( t => t.id == id ) )].nev;
+}
+
+function hkPointRadius( W, H )
+{
+   return Math.min( 30, Math.max( 6, Math.round( Math.min( W, H )/110 ) ) );
+}
+
+// Egy mintafolt: csatornánkénti medián, fényesség, és hogy van-e benne csillag.
+function hkPatch( image, x, y, R, fine )
+{
+   let C = image.numberOfChannels == 1 ? [ 0 ] : [ 0, 1, 2 ], W = image.width, H = image.height, s = Math.max( 1, Math.floor( R/( fine ? 10 : 5 ) ) );
+   let c = C.map( () => [] ), l = [];
+   for ( let b = Math.max( 0, y - R ); b <= Math.min( H - 1, y + R ); b += s )
+      for ( let a = Math.max( 0, x - R ); a <= Math.min( W - 1, x + R ); a += s )
+      {
+         let v = C.map( k => image.sample( a, b, k ) );
+         C.forEach( k => c[k].push( v[k] ) );
+         l.push( v.reduce( ( p, q ) => p + q, 0 )/C.length );
+      }
+   let med = hkQuantile( hkSort( l ), 0.5 ), mad = 1.4826*hkQuantile( hkSort( l.map( v => Math.abs( v - med ) ) ), 0.5 );
+   return { c: c.map( q => hkQuantile( hkSort( q ), 0.5 ) ), feny: med, szoras: mad, csucs: hkQuantile( l, 0.96 ) - med };
+}
+
+// Súlyozott legkisebb négyzetek: a = a tényezők.
+function hkFit( rows, values, weights )
+{
+   let n = rows[0].length, A = [];
+   for ( let i = 0; i < n; ++i )
+   {
+      A.push( [] );
+      for ( let j = 0; j <= n; ++j )
+         A[i].push( 0 );
+      A[i][i] = 1.0e-9;
+   }
+   rows.forEach( ( r, k ) => {
+      for ( let i = 0; i < n; ++i )
+      {
+         for ( let j = 0; j < n; ++j )
+            A[i][j] += weights[k]*r[i]*r[j];
+         A[i][n] += weights[k]*r[i]*values[k];
+      }
+   } );
+   for ( let i = 0; i < n; ++i )
+   {
+      let p = i;
+      for ( let j = i + 1; j < n; ++j )
+         if ( Math.abs( A[j][i] ) > Math.abs( A[p][i] ) )
+            p = j;
+      [ A[i], A[p] ] = [ A[p], A[i] ];
+      for ( let j = 0; j < n; ++j )
+         if ( j != i && A[i][i] != 0 )
+         {
+            let f = A[j][i]/A[i][i];
+            for ( let k = i; k <= n; ++k )
+               A[j][k] -= f*A[i][k];
+         }
+   }
+   return A.map( ( r, i ) => r[i] != 0 ? r[n]/r[i] : 0 );
+}
+
+// Hol van valódi háttér? Sűrű rácson keres csillagmentes foltokat, majd sima felületet illeszt az aljukra:
+// ami jóval fölötte van, az köd. A felület a sarkok felé meredeken is emelkedhet.
+// Több csatornánál csak az a hely háttér, ahol egyiken sincs köd.
+// A csillaghalmaz derengése sokkal messzebbre ér, mint ameddig szemmel látszik. Addig tágítja a kört, amíg a gyűrűben
+// a fényesség már nem emelkedik ki a háttérből. Nagy, ködös halmaznál (például M45) nem nyúl a pontokhoz.
+function hkClusterMargin( cells, W, H, size )
+{
+   let core = cells.filter( c => c.d > HK.hatterpont.mag );
+   if ( core.length < 2 || core.length > 0.12*cells.length )
+      return;
+   while ( core.length )
+   {
+      let group = [ core.pop() ];
+      for ( let k = 0; k < group.length; ++k )
+         core = core.filter( c => Math.hypot( c.x - group[k].x, c.y - group[k].y ) > 1.6*size || !group.push( c ) );
+      if ( group.length < 2 )
+         continue;
+      let x = group.reduce( ( a, c ) => a + c.x, 0 )/group.length, y = group.reduce( ( a, c ) => a + c.y, 0 )/group.length;
+      let far = c => Math.hypot( c.x - x, c.y - y ), radius = Math.max( ...group.map( far ) ) + size, most = 0.25*Math.min( W, H );
+      let level = list => hkQuantile( hkSort( list.map( c => c.d ) ), 0.5 ), outer = cells.filter( c => far( c ) >= most && far( c ) < 1.6*most );
+      if ( outer.length < 10 )
+         continue;
+      // A felület a derengés egy részét is követi, ezért a távolabbi gyűrűhöz képest számít az emelkedés.
+      for ( let rest = level( outer ); radius < most; radius += 0.5*size )
+      {
+         let ring = cells.filter( c => far( c ) >= radius && far( c ) < radius + 1.5*size );
+         if ( ring.length > 5 && level( ring ) - rest < HK.hatterpont.gyuru )
+            break;
+      }
+      for ( let c of cells )
+         if ( far( c ) < Math.min( radius, most ) )
+            c.d = c.e = Math.max( c.d, 1000 );
+   }
+}
+
+function hkFindBackground( images, target )
+{
+   images = images.map( hkReader );
+   let W = images[0].width, H = images[0].height, R = hkPointRadius( W, H ), nx = Math.round( 24*Math.sqrt( W/H ) ), ny = Math.round( 24*Math.sqrt( H/W ) );
+   let edge = Math.ceil( 1.5*R ) + 2, cells = [];
+   let limit = ( v, size ) => Math.round( Math.min( size - 1 - edge, Math.max( edge, v ) ) );
+   for ( let b = 0; b < ny; ++b )
+      for ( let a = 0; a < nx; ++a )
+      {
+         let best = null;
+         for ( let [ u, v ] of [ [ 0.5, 0.5 ], [ 0.25, 0.25 ], [ 0.75, 0.25 ], [ 0.25, 0.75 ], [ 0.75, 0.75 ] ] )
+         {
+            let x = limit( ( a + u )*W/nx, W ), y = limit( ( b + v )*H/ny, H ), p = images.map( q => hkPatch( q, x, y, R ) );
+            let clean = Math.max( ...p.map( q => q.csucs/Math.max( q.szoras, 1.0e-9 ) ) );
+            if ( clean < HK.hatterpont.csillag && ( !best || clean < best.clean ) )
+               best = { x: x, y: y, a: a, b: b, clean: clean, w: p.map( q => q.feny ), v: 0, d: -1.0e9, e: -1.0e9, low: 1.0e9 };
+         }
+         if ( best )
+            cells.push( best );
+      }
+   if ( cells.length < 20 )
+      return { pont: [], proba: [], w: W, h: H };
+   let rows = cells.map( c => {
+      let x = 2*c.x/W - 1, y = 2*c.y/H - 1, r = ( x*x + y*y )/2;
+      return [ 1, x, y, x*x, x*y, y*y, r*r*r, r*r*r*r*r*r ];
+   } );
+   let small = target == "galaxis" || target == "halmaz", high = HK.hatterpont.hatar[target] || HK.hatterpont.hatar.auto;
+   for ( let n = 0; n < images.length; ++n )
+   {
+      let values = cells.map( c => c.w[n] ), weights = values.map( () => 1 ), rest = null, spread = 0;
+      for ( let k = 0; k < 60; ++k )
+      {
+         let f = hkFit( rows, values, weights );
+         rest = rows.map( ( r, i ) => values[i] - r.reduce( ( s, q, j ) => s + q*f[j], 0 ) );
+         // Ködnél az alsó burkolót keresi: a felület alatti pontok súlya sokkal nagyobb. Kis célpontnál szinte az egész kép
+         // háttér, ezért a felület középen megy, és a célpont körüli derengést is átmenetnek veszi; csak a célpont lóg ki.
+         let low = hkSort( rest.filter( d => small || d < 0 ).map( Math.abs ) );
+         spread = Math.max( 1.0e-9, 1.4826*hkQuantile( low, 0.5 ) );
+         weights = rest.map( d => small ? 1/( 1 + d*d/( 4*spread*spread ) ) : d > 0 ? HK.hatterpont.felso/( 1 + d/spread ) : 1 );
+      }
+      // d: eltérés a felülettől a háttér saját szórásában; e: ugyanez, de a nagyon sima háttér nem teszi túl szigorúvá.
+      let order = hkSort( values.slice() ), floor = Math.max( spread, 0.05*( hkQuantile( order, 0.95 ) - hkQuantile( order, 0.05 ) ) );
+      cells.forEach( ( c, i ) => {
+         // Több csatornánál a ködösebb számít; low: a sötét porsávokhoz a legsötétebb.
+         c.d = Math.max( c.d, rest[i]/spread );
+         c.e = Math.max( c.e, rest[i]/floor );
+         c.low = Math.min( c.low, rest[i]/spread );
+         c.v += values[i]/spread;
+      } );
+   }
+   // A kis célpont körül is hagy helyet, hogy a halvány külső részekre ne kerüljön pont.
+   if ( target == "halmaz" )
+      hkClusterMargin( cells, W, H, W/nx );
+   if ( target == "galaxis" )
+   {
+      let core = cells.filter( c => c.d > HK.hatterpont.mag );
+      // Összefüggő fényes csoportok: a nagyobb galaxis körül szélesebb sáv marad ki, mert a külső karjai is messzebb érnek.
+      while ( core.length )
+      {
+         let group = [ core.pop() ];
+         for ( let k = 0; k < group.length; ++k )
+            core = core.filter( c => Math.hypot( c.x - group[k].x, c.y - group[k].y ) > 1.6*W/nx || !group.push( c ) );
+         let size = Math.sqrt( group.length/Math.PI )*W/nx;
+         let margin = Math.max( 2.2*W/nx, Math.min( HK.hatterpont.kar*size, 0.16*Math.min( W, H ) ) );
+         if ( group.length > 1 )
+            for ( let c of cells )
+               if ( group.some( p => Math.hypot( p.x - c.x, p.y - c.y ) < margin ) )
+                  c.d = c.e = Math.max( c.d, 1000 );
+      }
+   }
+   // Ha kevés a pont, kicsit engedékenyebb. A felület alatti sötét foltok porsávok lehetnek, azok sem kellenek.
+   // Kis célpontnál a sötét folt nem porsáv, hanem a háttér hibája (például a flaté), ezért oda is kell pont.
+   let bottom = small ? -1000 : HK.hatterpont.also, pass = limit => cells.filter( c => c.d < limit && c.low > bottom ), good = pass( high );
+   // Több csatornánál ritkább az a hely, ahol mindegyik sötét, ezért ott tovább enged.
+   for ( let k = 0; k < ( images.length > 1 ? 7 : 4 ) && good.length < HK.hatterpont.eleg; ++k )
+   {
+      if ( images.length > 1 )
+         bottom *= 1.15;
+      good = pass( high *= 1.25 );
+   }
+   // Blokkonként egy pont a DBE-nek: a középső, nem a legsötétebb, mert az porsáv is lehet. A többi ellenőriz.
+   let B = small ? HK.hatterpont.surubb : HK.hatterpont.blokk, blocks = {}, fit = [], test = [];
+   for ( let c of good )
+   {
+      let key = Math.floor( c.a*B/nx ) + ":" + Math.floor( c.b*B/ny );
+      ( blocks[key] = blocks[key] || [] ).push( c );
+   }
+   let far = ( list, c, d ) => list.every( p => Math.hypot( p.x - c.x, p.y - c.y ) > d ), gap = 0.5*Math.min( W, H )/B;
+   // A sarkok mindig kellenek, mert pontok nélkül a modell ott csak találgat. Csak a nagyon fényes sarok marad ki: abban köd van.
+   for ( let [ u, v ] of [ [ 0, 0 ], [ 1, 0 ], [ 0, 1 ], [ 1, 1 ] ] )
+   {
+      let near = cells.filter( c => Math.abs( c.x/W - u ) < 0.10 && Math.abs( c.y/H - v ) < 0.10 && c.e < HK.hatterpont.sarok ).sort( ( p, r ) => p.v - r.v );
+      for ( let c of near )
+         if ( fit.length < 8 && far( fit, c, 0.05*Math.min( W, H ) ) && fit.filter( p => Math.abs( p.x/W - u ) < 0.10 && Math.abs( p.y/H - v ) < 0.10 ).length < 2 )
+            fit.push( c );
+   }
+   // A szélek mentén se maradjon nagy hézag: oldalanként három szakasz, mindegyikbe kerül egy pont, ha ott nincs fényes köd.
+   for ( let side = 0; side < 4; ++side )
+      for ( let k = 0; k < 3; ++k )
+      {
+         let inside = c => {
+            let u = c.x/W, v = c.y/H, across = [ u, 1 - u, v, 1 - v ][side], along = side < 2 ? v : u;
+            return across < 0.08 && along > 0.14 + 0.24*k && along <= 0.14 + 0.24*( k + 1 );
+         };
+         let near = cells.filter( c => inside( c ) && c.e < HK.hatterpont.szel && c.low > bottom ).sort( ( p, r ) => p.d - r.d );
+         if ( near.length && !fit.some( inside ) )
+            fit.push( near[Math.floor( ( near.length - 1 )/2 )] );
+      }
+   for ( let key in blocks )
+   {
+      let q = blocks[key].sort( ( p, r ) => p.d - r.d ), order = q.slice().sort( ( p, r ) => Math.abs( q.indexOf( p ) - ( q.length - 1 )/2 ) - Math.abs( q.indexOf( r ) - ( q.length - 1 )/2 ) );
+      let mid = order.find( c => far( fit, c, gap ) );
+      if ( mid )
+         fit.push( mid );
+      let other = order.find( c => far( fit, c, 0.3*gap ) && far( test, c, gap ) );
+      if ( other )
+         test.push( other );
+   }
+   // Kis célpontnál ne maradjon fedetlen terület: a legtávolabbi jó folt is kap pontot, amíg van nagy hézag.
+   // Az ellenőrző pontokra ugyanez igaz, különben a hiba rejtve maradna.
+   if ( small )
+      for ( let list of [ fit, test ] )
+         for ( let k = 0; k < 60; ++k )
+         {
+            let hole = null, size = 0;
+            for ( let c of good )
+            {
+               if ( list === test && !far( fit, c, 1 ) )
+                  continue;
+               let d = list.reduce( ( m, p ) => Math.min( m, Math.hypot( p.x - c.x, p.y - c.y ) ), 1.0e9 );
+               if ( d > size )
+               {
+                  size = d;
+                  hole = c;
+               }
+            }
+            if ( hole == null || size < ( list === fit ? 0.06 : 0.09 )*Math.min( W, H ) )
+               break;
+            list.push( hole );
+         }
+   let out = c => ( { x: c.x/W, y: c.y/H } );
+   return { pont: fit.map( out ), proba: test.map( out ), w: W, h: H };
+}
+
+// A pontok csak ahhoz a képmérethez érvényesek, amelyen készültek.
+function hkPointsFit( image )
+{
+   return hkPoints != null && hkPoints.w == image.width && hkPoints.h == image.height && hkPoints.pont.length >= HK.hatterpont.legalabb;
+}
+
+// Sűrűbben méri a foltot, mint a pontok keresése, hogy zajos képen se a zaj döntsön.
+function hkPointValues( image, list, quick )
+{
+   let R = hkPointRadius( image.width, image.height );
+   return list.map( p => hkPatch( image, Math.round( p.x*image.width ), Math.round( p.y*image.height ), R, !quick ).c );
+}
+
+// A háttér színe a mintapontokban, csatornánként.
+function hkPointColor( image )
+{
+   let v = hkPointValues( image, hkPoints.pont, true );   // minden mérésnél lefut, ide elég a ritkább minta
+   return v[0].map( ( q, k ) => hkQuantile( hkSort( v.map( c => c[k] ) ), 0.5 ) );
+}
+
+// Mennyire egyenletes a háttér? Az ellenőrző pontokon mér, amelyeket a DBE nem látott.
+// feny, szin: a pontok szórása a megjelenítés fényességében; a zöld-lila és a sárga-kék irány közül a rosszabb.
+function hkPointSpread( image, M )
+{
+   let list = hkPoints.proba.length >= HK.hatterpont.legalabb ? hkPoints.proba : hkPoints.pont;
+   let c0 = Math.min( Math.max( M.med - 2.8*M.mad, 0 ), 1 );
+   let m = Math.min( 0.5, Math.max( 1.0e-6, Math.mtf( 0.20, Math.max( M.med - c0, 1.0e-7 ) ) ) );
+   let back = image.numberOfChannels < 3 ? [ 0 ] : M.back || hkBackColor( M ), mean = back.reduce( ( a, b ) => a + b, 0 )/back.length;
+   let v = hkPointValues( hkReader( image ), list ).map( c => c.map( ( q, k ) => Math.mtf( m, Math.min( 1, Math.max( 0, ( q - back[k] + mean - c0 )/( 1 - c0 ) ) ) ) ) );
+   let range = a => {
+      hkSort( a );
+      return hkQuantile( a, 0.95 ) - hkQuantile( a, 0.05 );
+   };
+   return { feny: range( v.map( c => c.reduce( ( a, b ) => a + b, 0 )/c.length ) ),
+            szin: v[0].length < 3 ? 0 : Math.max( range( v.map( c => c[1] - ( c[0] + c[2] )/2 ) ), range( v.map( c => c[0] - c[2] ) )/2 ) };
+}
+
+// A képek, amelyeken a háttérpontokat keresi: mind, amelynek saját gradiens lépése van.
+function hkPointImages( state )
+{
+   return [ "H", "C" ].filter( k => !!state.w[k] ).map( k => state.w[k].mainView.image );
+}
+
+// Ennek a lépésnek a képe, erre rajzolja a pontokat.
+function hkPointWindow( state, step )
+{
+   return state.w[step.channel];
+}
+
+// A háttér kivonása a mintapontok alapján (DynamicBackgroundExtraction).
+function hkDBE( win )
+{
+   let image = win.mainView.image;
+   if ( !hkPointsFit( image ) )
+      throw new Error( L( "nincs elég háttérpont, legalább %1 kell", "there are not enough background points, at least %1 are needed", HK.hatterpont.legalabb ) );
+   let W = image.width, H = image.height, R = hkPointRadius( W, H ), list = hkPoints.pont, v = hkPointValues( hkReader( image ), list );
+   let three = c => [ c[0], 1, c.length < 3 ? 0 : c[1], c.length < 3 ? 0 : 1, c.length < 3 ? 0 : c[2], c.length < 3 ? 0 : 1 ];
+   let P = new DynamicBackgroundExtraction;
+   P.imageWidth = W;
+   P.imageHeight = H;
+   P.numberOfChannels = v[0].length;
+   P.samples = list.map( ( p, i ) => [ Math.round( p.x*W ), Math.round( p.y*H ), R, 0, 4, 0 ].concat( three( v[i] ) ) );
+   P.data = list.map( ( p, i ) => [ p.x, p.y ].concat( three( v[i] ) ) );
+   P.defaultSampleRadius = R;
+   P.derivativeOrder = 2;
+   P.smoothing = hkTarget == "galaxis" || hkTarget == "halmaz" ? HK.dbe.kicsi : HK.dbe.simitas;   // kis célpontnál pontosabban követheti a hátteret
+   P.ignoreWeights = false;
+   P.targetCorrection = DynamicBackgroundExtraction.Subtract;
+   P.normalize = true;
+   P.discardModel = true;
+   P.replaceTarget = true;
+   hkExecute( P, win );
+}
+
+// Ha ehhez a képmérethez még nincs pont, megkeresi őket. Ha a felhasználó törölte mindet, az az ő döntése.
+function hkEnsurePoints( state )
+{
+   let images = hkPointImages( state );
+   if ( hkRecipe && hkRecipe.pontok )
+      hkPoints = Object.assign( { w: images[0].width, h: images[0].height }, hkRecipe.pontok );
+   if ( !hkPoints || hkPoints.w != images[0].width || hkPoints.h != images[0].height )
+      hkPoints = hkFindBackground( images, hkTarget );
+}
+
+// Mennyi marad meg a célpont körüli halvány fényből az egyes változatokon? 1: mind, 0: semmi, negatív: sötét gyűrű lett belőle.
+// A célpont az első (változatlan) képen a háttérnél jóval fényesebb, összefüggő rész. null: nincs ilyen.
+function hkHaloKept( images )
+{
+   return hkHaloGrid( images, 1 ) || hkHaloGrid( images, 2 );
+}
+
+// fine: kis célpontnál ennyiszer finomabb a rács.
+function hkHaloGrid( images, fine )
+{
+   let D = HK.halofeny, M = hkMeasure( images[0] ), c0 = Math.min( Math.max( M.med - 2.8*M.mad, 0 ), 1 );
+   let m = Math.min( 0.5, Math.max( 1.0e-6, Math.mtf( 0.20, Math.max( M.med - c0, 1.0e-7 ) ) ) );
+   let X = fine*D.racs[0], Y = fine*D.racs[1], R = Math.max( 2, Math.floor( 0.4*images[0].width/X ) ), middle = a => hkQuantile( hkSort( a ), 0.5 );
+   let grids = images.map( v => {
+      let q = hkReader( v ), g = [];
+      for ( let j = 0; j < Y; ++j )
+         for ( let i = 0; i < X; ++i )
+            g.push( Math.mtf( m, Math.min( 1, Math.max( 0, ( hkPatch( q, Math.floor( ( i + 0.5 )*q.width/X ), Math.floor( ( j + 0.5 )*q.height/Y ), R ).feny - c0 )/( 1 - c0 ) ) ) ) );
+      return g;
+   } );
+   let back = middle( grids[0].slice() ), seen = new Set, core = [];
+   for ( let s = 0; s < X*Y; ++s )
+   {
+      if ( seen.has( s ) || grids[0][s] < back + D.kuszob )
+         continue;
+      let part = [ s ];
+      seen.add( s );
+      for ( let n = 0; n < part.length; ++n )
+         for ( let d of [ [ -1, 0 ], [ 1, 0 ], [ 0, -1 ], [ 0, 1 ] ] )
+         {
+            let i = part[n]%X + d[0], j = Math.floor( part[n]/X ) + d[1], t = j*X + i;
+            if ( i >= 0 && i < X && j >= 0 && j < Y && !seen.has( t ) && grids[0][t] >= back + D.kuszob )
+            {
+               seen.add( t );
+               part.push( t );
+            }
+         }
+      if ( part.length > core.length )
+         core = part;
+   }
+   if ( core.length < D.legalabb || core.length > D.legfeljebb*X*Y )
+      return null;
+   let near = [], far = [];
+   for ( let t = 0; t < X*Y; ++t )
+   {
+      let d = Math.min( ...core.map( c => Math.max( Math.abs( c%X - t%X ), Math.abs( Math.floor( c/X ) - Math.floor( t/X ) ) ) ) );
+      if ( d > 0 )
+         ( d <= 2*fine ? near : d > 3*fine ? far : [] ).push( t );
+   }
+   if ( near.length < D.legalabb || far.length < D.legalabb )
+      return null;
+   let extra = grids.map( g => near.reduce( ( a, t ) => a + g[t], 0 )/near.length - middle( far.map( t => g[t] ) ) );
+   return extra[0] < D.jel ? null : extra.map( v => v/extra[0] );
+}
+
+// Az ellenőrző pontok alapján dönt, ezeket a DBE sem látta. old: a képből számolt, GradientCorrectionre szabott ajánlás.
+// Ha a köd kitölti a képet, a pontok egy része halvány ködön is lehet, ezért ott csak nagy különbségnél tér el tőle.
+// A változatok mérése a pontokban. Az ajánlás és a táblázat is ezt használja, ezért csak egyszer számolja ki.
+var hkPointResult = null;
+function hkPointResults( images, variants )
+{
+   if ( !hkPointResult || hkPointResult.variants !== variants || hkPointResult.pont !== hkPoints )
+   {
+      let M = images.map( hkMeasure );
+      hkPointResult = { variants: variants, pont: hkPoints, M: M, q: images.map( ( v, k ) => hkPointSpread( v, M[k] ) ), kept: hkHaloKept( images ) };
+   }
+   return hkPointResult;
+}
+
+function hkAdvise( old, images, variants )
+{
+   if ( !hkPointsFit( images[0] ) || hkPoints.proba.length < HK.hatterpont.legalabb )
+      return old;
+   let result = hkPointResults( images, variants ), base = result.M[0], q = result.q, kept = result.kept;
+   let score = q.map( ( v, k ) => result.M[k].zero > base.zero + 0.0005 ? Infinity : v.feny + HK.dbe.szin*v.szin );
+   let color = images[0].numberOfChannels >= 3, n = ( v, f ) => ( 100*q[v][f] ).toFixed( 1 );
+   let figures = k => color ? L( "fényesség: %1 helyett %2, szín: %3 helyett %4", "brightness: %2 instead of %1, color: %4 instead of %3", n( 0, "feny" ), n( k, "feny" ), n( 0, "szin" ), n( k, "szin" ) )
+                            : L( "%1 helyett %2", "%2 instead of %1", n( 0, "feny" ), n( k, "feny" ) );
+   let clear = hkTarget == "galaxis" || hkTarget == "halmaz" || hkTarget == "kod";
+   if ( !clear )
+   {
+      let k = variants.findIndex( v => v.fok == HK.dbe.fok );
+      return k > 0 && score[k] < 0.6*score[old.index] && q[0].feny > HK.sarok
+         ? { index: k, miert: L( "a köd nagy részt kitölt, de ez sokkal jobban kiegyenlíti a hátteret a többi változatnál (%1 az ellenőrző pontokon). Nézd meg, hogy a pontok valóban háttéren vannak-e, és megmaradt-e a halvány köd", "the nebula fills much of the frame, but this evens out the background much better than the other variants (%1 at the check points). Check that the points really are on background and that the faint nebulosity survives", figures( k ) ) }
+         : old;
+   }
+   // Ami a célpont körüli halvány fényt elviszi, az csak akkor jöhet szóba, ha nélküle erős átmenet maradna.
+   let all = score, lost = null, few = i => false, percent = i => Math.max( 0, Math.round( 100*kept[i] ) );
+   if ( kept )
+   {
+      // Az egyenletes lejtés nem tudja követni a ködöt, ezért az mindig megengedett, és hozzá képest számít a veszteség.
+      let even = variants.findIndex( v => v.fok == 1 ), limit = HK.halofeny.marad*( even < 0 ? 1 : Math.min( 1, Math.max( 0, kept[even] ) ) );
+      few = i => ( variants[i].fok || 0 ) > 1 && kept[i] < limit;
+      let gentle = score.map( ( v, i ) => few( i ) ? Infinity : v ), a = Math.min( ...score ), b = Math.min( ...gentle );
+      if ( !( b > HK.halofeny.eros && b > 2*a ) )
+      {
+         score = gentle;
+         if ( b > a )
+            lost = all.indexOf( a );
+      }
+   }
+   let best = Math.min( ...score ), order = variants.map( ( v, k ) => k ).sort( ( a, b ) => ( variants[a].fok || 0 ) - ( variants[b].fok || 0 ) );   // a kíméletesebb elöl
+   let k = order.find( i => score[i] <= Math.max( HK.dbe.tures[0]*best, best + HK.dbe.tures[1] ) );
+   if ( k === undefined )
+      return old;
+   let answer = k == 0
+      ? { index: 0, miert: q[0].feny < 0.05
+         ? L( "a háttér már egyenletes: az ellenőrző pontokon csak %1 egységnyit ingadozik, és a többi változat sem javít rajta sokat", "the background is already even: it varies by only %1 at the check points, and the other variants hardly improve on that", n( 0, "feny" ) )
+         : L( "a háttér az ellenőrző pontokon ingadozik (%1), de ezen egyik változat sem javít sokat. Lehet, hogy néhány pont ködön van: a „Pontok módosítása” gombbal ellenőrizheted", "the background varies at the check points (%1), but none of the variants improves this much. Some points may be on nebulosity: check them with “Edit the points”", n( 0, "feny" ) ) }
+      : { index: k, miert: L( "ez a legkíméletesebb változat, amely jól kiegyenlíti a hátteret (ingadozás az ellenőrző pontokon: %1). Nézd meg, hogy a halvány köd megmarad-e", "this is the gentlest variant that evens out the background well (variation at the check points: %1). Check that the faint nebulosity survives", figures( k ) ) };
+   if ( lost !== null && lost != k )
+      answer.miert = L( "%1. A(z) „%2” egyenletesebb lenne, de a célpont körüli halvány fényből csak %3% maradna meg", "%1. “%2” would be more even, but it would keep only %3% of the faint light around the target", answer.miert, variants[lost].nev, percent( lost ) );
+   else if ( few( k ) )
+      answer.miert = L( "%1. Figyelj a célpont körüli halvány fényre, mert csak %2% marad meg belőle, de a kíméletesebb változatok erős átmenetet hagynának", "%1. Watch the faint light around the target: only %2% of it survives, but the gentler variants would leave a strong gradient", answer.miert, percent( k ) );
+   return answer;
+}
+
+// A mérések a konzolra és a választások listájába.
+function hkPointFigures( images, variants )
+{
+   if ( !hkPointsFit( images[0] ) )
+      return null;
+   let result = hkPointResults( images, variants ), q = result.q, kept = result.kept, names = variants.map( ( v, k ) => ( k + 1 ) + ". " + v.nev ), a = Math.max( ...names.map( t => t.length ) );
+   let check = hkPoints.proba.length >= HK.hatterpont.legalabb, color = images[0].numberOfChannels >= 3;
+   let used = hkPoints.pont.length, checked = hkPoints.proba.length;
+   return () => [ String( check ? L( "A háttér ingadozása %1 ellenőrző ponton (a DBE %2 másik pontot használ):", "Variation of the background at %1 check points (DBE uses %2 other points):", checked, used )
+                          : L( "A háttér ingadozása a %1 mintapontban (ellenőrző pont nincs elég):", "Variation of the background at the %1 sample points (too few check points):", used ) ) ]
+      .concat( kept ? [ String( L( "(halvány fény: ennyi marad meg belőle a célpont körül)", "(faint light: how much of it is kept around the target)" ) ) ] : [] )
+      .concat( names.map( ( t, k ) => t.padEnd( a + 2 ) + ( 100*q[k].feny ).toFixed( 1 ).padStart( 6 ) + ( color ? "   " + L( "szín: %1", "color: %1", ( 100*q[k].szin ).toFixed( 1 ) ) : "" ) +
+                         ( kept ? "   " + L( "halvány fény: %1%", "faint light: %1%", Math.round( 100*kept[k] ) ) : "" ) ) );
+}
+
+// Több táblázat egymás után. A táblázat függvény, mert a nyelv váltásakor újra kell írni.
+function hkJoinFigures( ...list )
+{
+   list = list.filter( f => f );
+   return list.length ? () => [].concat( ...list.map( f => f() ) ) : null;
+}
+
+// ---------------------------------------------------------------------------
 // NYÚJTÁS
 // ---------------------------------------------------------------------------
 
@@ -493,6 +995,8 @@ function hkBackColor( M )
 {
    if ( M.grids.length < 3 )
       return M.channels;
+   if ( M.back )
+      return M.back;
    let sum = M.grids[0].map( ( q, i ) => q + M.grids[1][i] + M.grids[2][i] ), sorted = hkSort( sum.slice() );
    let low = hkQuantile( sorted, 0.03 ), high = hkQuantile( sorted, 0.25 );
    return M.grids.map( g => hkQuantile( hkSort( g.filter( ( q, i ) => sum[i] >= low && sum[i] <= high ) ), 0.5 ) );
@@ -1287,9 +1791,10 @@ function hkGradientStep( k, nev )
 {
    return {
       nev: nev,
-      mit: L( "GradientCorrection csak ezen a csatornán. Azt nézd, hogy a köd nélküli sarkok egyforma sötétek-e, és megmarad-e a halvány köd.", "GradientCorrection on this channel only. Check whether the corners without nebulosity are equally dark and whether the faint nebulosity survives." ),
+      mit: L( "Csak ezen a csatornán veszi ki az átmenetet. Az első változatok a GradientCorrectiont használják. A DBE csak a háttérpontokhoz igazodik, ezért a ködöt jobban kíméli. Azt nézd, hogy a köd nélküli sarkok egyforma sötétek-e, és megmarad-e a halvány köd.", "Removes the gradient on this channel only. The first variants use GradientCorrection. DBE fits only the background points, so it spares the nebula better. Check whether the corners without nebulosity are equally dark and whether the faint nebulosity survives." ),
       ownStretch: true,
       adat: "hatter",
+      points: true,
       channel: k,
       measure: [ k ],
       show: w => hkRender( w[k], true ),
@@ -1305,9 +1810,14 @@ function hkGradientStep( k, nev )
            run: work => {
               hkExecute( hkGC( 0 ), work.edit( k ) );
               hkExecute( hkGC( 0 ), work.edit( k ) );
-           } }
+           } },
+         { optional: true, fok: HK.dbe.fok, nev: L( "DBE a pontokkal", "DBE with the points" ), leiras: L( "Csak a háttérpontokhoz igazítja a hátteret.", "Fits the background only to the points." ),
+           run: work => hkDBE( work.edit( k ) ) }
       ],
-      suggest: ( M, state, variants, results ) => {
+      suggest: ( M, state, variants, results ) => hkAdvise( choose( M, state, variants, results ), results.map( w => w[k].mainView.image ), variants )
+   };
+   function choose( M, state, variants, results )
+   {
          let first = decide( M, state, variants, results ), j = variants.findIndex( v => v.fok == 2 );
          // A színes képen egy kis sarokeltérés is színfoltot ad, a telítés pedig felerősíti. A részletek az L-ben vannak,
          // ezért itt nem baj, ha a javítás erősebb.
@@ -1317,8 +1827,7 @@ function hkGradientStep( k, nev )
          return a > HK.sarokszinhatar && b < 0.5*a && !hkOverdone( M.C, curved )
             ? { index: j, miert: L( "a négy sarkot sokkal jobban kiegyenlíti, mint az egyenletes lejtés (eltérés: %1 helyett %2), így kevesebb színfolt marad a háttérben. Ha a célpont színe is változik, válaszd az egyenletes lejtést", "it evens out the four corners much better than the even slope (spread: %2 instead of %1), so fewer color patches remain in the background. If the color of the target changes too, choose the even slope", ( 100*a ).toFixed( 1 ), ( 100*b ).toFixed( 1 ) ) }
             : first;
-      }
-   };
+   }
    function decide( M, state, variants, results )
    {
          // A kért változat, ha megvan és nem javított túl; különben a teljes modell, végül a változatlan.
@@ -1692,7 +2201,24 @@ hkGradientStep( "C", L( "Háttér: szín", "Background: color" ) ),
       leiras: L( "L: %1, szín: %2", "L: %1, color: %2", d.toFixed( 2 ), Math.min( 0.95, d + 0.30 ).toFixed( 2 ) ),
       run: work => {
          for ( let k of [ "H", "C" ].filter( q => work.w[q] ) )
-            hkNoiseX( work.edit( k ), k == "H" ? d : Math.min( 0.95, d + 0.30 ) );
+         {
+            let M = k == "C" ? hkMeasure( work.w.C.mainView.image ) : null;
+            if ( M )
+               work.m.szinzaj = M.noise;   // a nyújtás ehhez méri a sötét pontot
+            // Ha a színes képen alig van jel, a NoiseXTerminator kockánként egyetlen színt ad vissza. Ilyenkor sima elmosás kell.
+            if ( M && hkSNR( M ) < HK.gyengeszin )
+            {
+               let P = new Convolution;
+               P.mode = Convolution.Parametric;
+               P.sigma = 2 + 4*d;
+               P.shape = 2;
+               P.aspectRatio = 1;
+               P.rotationAngle = 0;
+               hkExecute( P, work.edit( "C" ) );
+            }
+            else
+               hkNoiseX( work.edit( k ), k == "H" ? d : Math.min( 0.95, d + 0.30 ) );
+         }
       }
    } ) ) ),
    suggest: M => {
@@ -1722,6 +2248,13 @@ hkGradientStep( "C", L( "Háttér: szín", "Background: color" ) ),
             // Alig jelet tartalmazó képnél a fényes célszint csak a zajt húzná szét.
             let extended = work.w.tH && M.p99 - M.med > 2*( M.med - M.p001 );
             let p = extended ? hkToneParams( M, t ) : hkStretchParams( M, t[0] );
+            // A simára szűrt színes képen a sötét pont túl közel kerülne a háttérhez, és a maradék színeltéréseket felnagyítaná.
+            if ( k == "C" && work.m.szinzaj )
+            {
+               let med = M.med, c = Math.max( 0, med - 2.8*Math.max( M.mad, work.m.szinzaj ) );
+               if ( c < p.c0.reduce( ( a, v ) => a + v, 0 )/p.c0.length )
+                  p = hkNeutral( M, c, Math.mtf( t[0], Math.max( ( med - c )/( 1 - c ), 1.0e-7 ) ) );
+            }
             hkApplyStretch( win, p );
             work.m[k] = p.m;
             if ( extended && k == "H" )
@@ -1764,7 +2297,9 @@ hkGradientStep( "C", L( "Háttér: szín", "Background: color" ) ),
             hkExecute( P, work.edit( "L" ) );
          }
       } ) ) ),
-   suggest: M => ( M.L.p995 > 0.90 )
+   suggest: M => hkTarget == "halmaz"
+      ? { index: 2, miert: L( "a halmaz magjára a végén még rákerülnek a csillagok, ezért kell fölötte a hely. A HDR a magot foltosra szedné szét", "the stars are still to be added on top of the cluster core, so it needs headroom. HDR would break the core up into patches" ) }
+      : ( M.L.p995 > 0.90 )
       ? { index: 2, miert: L( "a mag majdnem beég. A görbe visszahozza, és nem csinál benne sötét foltot, mint a HDR", "the core is almost burnt out. The curve recovers it without creating dark patches the way HDR does" ) }
       : { index: 3, miert: L( "részletesebb lesz a köd legfényesebb része, és a kép nem lesz lapos", "the brightest part of the nebula gains detail and the image does not look flat" ) }
 },
@@ -1786,7 +2321,9 @@ hkGradientStep( "C", L( "Háttér: szín", "Background: color" ) ),
             hkExecute( P, work.edit( "L" ) );
          }
       } ) ) ),
-   suggest: () => ( { index: 1, miert: L( "jobban látszanak a szálak, és a kép természetes marad", "the filaments show better and the image stays natural" ) } )
+   suggest: () => hkTarget == "halmaz"
+      ? { index: 0, miert: L( "csillaghalmaznál nincs köd, amelynek a szálait ki kellene emelni, és a magból sötét foltok lennének", "a star cluster has no nebula filaments to bring out, and the core would get dark patches" ) }
+      : ( { index: 1, miert: L( "jobban látszanak a szálak, és a kép természetes marad", "the filaments show better and the image stays natural" ) } )
 },
 {
    nev: L( "Végső kontraszt", "Final contrast" ),
@@ -1954,7 +2491,9 @@ hkGradientStep( "C", L( "Háttér: szín", "Background: color" ) ),
          }
       }
    } ) ); },
-   suggest: ( M, state, variants, results ) => state.m.voros && !state.m.eros && hkTopLevel( results[2].F.mainView.image ) > 0.96
+   suggest: ( M, state, variants, results ) => hkTarget == "halmaz"
+      ? { index: 0, miert: L( "csillagok nélkül itt csak a háttér színfoltjai erősödnének. A halmaz csillagainak színét az utolsó lépés emeli ki", "without the stars, only the color blotches of the background would get stronger. The last step brings out the colors of the cluster stars" ) }
+      : state.m.voros && !state.m.eros && hkTopLevel( results[2].F.mainView.image ) > 0.96
       ? { index: 1, miert: L( "a legerősebbnél a köd legfényesebb része már a kiégés határán lenne, és ellaposodna a rajzolata", "with the strongest one the brightest part of the nebula would be close to burning out and lose its structure" ) }
       : state.m.voros && !state.m.eros
       ? { index: 2, miert: L( "a vörös köd így is alig ég ki, és a háttér semleges marad. Ha pasztellesebben szereted, válaszd az élénkebbet", "the red nebula hardly burns out even with this one, and the background stays neutral. If you prefer softer colors, choose the vivid one" ) }
@@ -2762,6 +3301,8 @@ class HKDialog extends Dialog
       buttons.add( help );
       if ( info.step.crop )
          add( L( "Másik részlet", "Another area" ), "area", true );
+      if ( info.step.points )
+         add( L( "Pontok módosítása", "Edit the points" ), "area", true );
       buttons.addStretch();
       // A csillagok színénél a kép a csillag nélküliből készül újra, ott a módosítás elveszne.
       add( L( "Megállás, később folytatom", "Pause, continue later" ), "pause", ( info.step.needs || [] ).indexOf( "N" ) < 0 );
@@ -2908,11 +3449,13 @@ function hkStateWindows( state )
 
 function hkStateData( state )
 {
-   return { m: state.m };
+   return { m: state.m, celpont: hkTarget, pontok: hkPoints };
 }
 
 function hkStateFrom( w, data )
 {
+   hkTarget = data.celpont || "auto";
+   hkPoints = data.pontok || null;
    return { w: w, m: data.m };
 }
 
@@ -3415,11 +3958,38 @@ function hkRecipeVariant( item, variants )
    return item.szam >= 1 && item.szam <= variants.length ? item.szam - 1 : -1;
 }
 
+// A célpont típusa egy választáslistából; régebbi listában nincs ilyen sor.
+function hkParseTarget( text )
+{
+   let m = /^ *(?:Célpont|Target): (.+?)\s*$/m.exec( hkDecode( String( text ) ) );
+   let t = m ? HK_TARGETS.find( q => {
+      let n = hkInBoth( () => String( q.nev ) );
+      return n.hu == m[1] || n.en == m[1];
+   } ) : null;
+   return t ? t.id : null;
+}
+
+// A háttérpontok egy választáslistából: x/y a kép arányában, a * az ellenőrző pont jele.
+function hkParsePoints( text )
+{
+   let m = /^ *(?:Háttérpontok|Background points): (.+?)\s*$/m.exec( hkDecode( String( text ) ) );
+   if ( !m )
+      return null;
+   let out = { pont: [], proba: [] };
+   for ( let t of m[1].split( /\s+/ ) )
+   {
+      let q = /^([01]\.\d+)\/([01]\.\d+)(\*?)$/.exec( t );
+      if ( q && q[1] <= 1 && q[2] <= 1 )
+         ( q[3] ? out.proba : out.pont ).push( { x: +q[1], y: +q[2] } );
+   }
+   return out.pont.length ? out : null;
+}
+
 // A számpárok, amelyekkel a feldolgozás később megismételhető.
 function hkRecipeLines( state )
 {
    let t = [ "", L( "Újrafuttatáshoz (lépés = választás). Ezt a fájlt a script induláskor be tudja tölteni. A második számot átírhatod; 0 = a lépés kihagyása.",
-                    "Rerun data (step = choice). The script can load this file when it starts. You can change the second number; 0 = skip the step." ) ];
+                    "Rerun data (step = choice). The script can load this file when it starts. You can change the second number; 0 = skip the step." ) ], points = null;
    for ( let e of state.rec )
       if ( e.jegyzet )
       {
@@ -3429,8 +3999,13 @@ function hkRecipeLines( state )
       else
       {
          let i = hkSteps.findIndex( s => s.nev.hu == e.nev.hu ) + 1, n = ( i < 10 ? " " : "" ) + i;
+         if ( hkPoints && hkPoints.pont.length && hkSteps.some( q => q.points && q.nev.hu == e.nev.hu ) )
+            points = L( "Háttérpontok: %1", "Background points: %1", hkPoints.pont.map( p => p.x.toFixed( 4 ) + "/" + p.y.toFixed( 4 ) ).concat( hkPoints.proba.map( p => p.x.toFixed( 4 ) + "/" + p.y.toFixed( 4 ) + "*" ) ).join( " " ) );
          t.push( "  " + n + " = " + ( e.v == null ? "0" : e.sorszam ? e.sorszam : "-" ) + "   " + e.nev + ": " + ( e.v == null ? L( "kihagyva", "skipped" ) : e.v ) + ( e.sorszam ? "  [" + e.sorszam + "]" : "" ) );
       }
+   t.push( "", L( "Célpont: %1", "Target: %1", hkTargetName( hkTarget ) ) );
+   if ( points )
+      t.push( points );
    return t;
 }
 
@@ -3461,6 +4036,8 @@ class HKStartDialog extends Dialog
       this.info.setScaledMinWidth( 620 );
       this.untilLabel = new Label( this );
       this.until = new ComboBox( this );
+      this.targetLabel = new Label( this );
+      this.target = new ComboBox( this );
       this.langButtons = [ "hu", "en" ].map( lang => {
          let b = new PushButton( this );
          b.text = lang.toUpperCase();
@@ -3491,6 +4068,10 @@ class HKStartDialog extends Dialog
       top.addStretch();
       for ( let b of this.langButtons )
          top.add( b );
+      let kind = new HorizontalSizer;
+      kind.spacing = 8;
+      kind.add( this.targetLabel );
+      kind.add( this.target, 100 );
       middle.add( this.untilLabel );
       middle.add( this.until, 100 );
       bottom.add( this.loadButton );
@@ -3501,6 +4082,7 @@ class HKStartDialog extends Dialog
       this.sizer.margin = 12;
       this.sizer.spacing = 10;
       this.sizer.add( top );
+      this.sizer.add( kind );
       this.sizer.add( this.head );
       this.sizer.add( this.info );
       this.sizer.add( middle );
@@ -3519,7 +4101,13 @@ class HKStartDialog extends Dialog
             throw new Error( L( "Ebben a fájlban nem találok választásokat.", "No choices were found in this file." ) );
          if ( !other || hkAsk( L( "<p>Ez a lista nem ezzel a scripttel készült, hanem ezzel: <b>%1</b>.</p><p>Itt csak az azonos nevű lépések futnak le magától, a többinél a script megáll, és te döntesz.</p><p>Betöltsem mégis?</p>",
                                   "<p>This list was made with another script: <b>%1</b>.</p><p>Only the steps with the same name will run by themselves here; at the others the script stops and you decide.</p><p>Load it anyway?</p>", other ) ) )
-            this.recipe = { fajl: path, elemek: items, meddig: null, szurok: filters ? filters[1].trim() : null, mas: other };
+         {
+            this.recipe = { fajl: path, elemek: items, meddig: null, szurok: filters ? filters[1].trim() : null, mas: other, pontok: hkParsePoints( text ) };
+            // Régebbi listában nincs célpont, olyankor az marad, amit a felhasználó beállított.
+            let kind = HK_TARGETS.findIndex( t => t.id == hkParseTarget( text ) );
+            if ( kind >= 0 )
+               this.target.currentItem = kind;
+         }
       }
       catch ( e )
       {
@@ -3560,6 +4148,14 @@ class HKStartDialog extends Dialog
          else
             this.until.addItem( text );
       } );
+      HK_TARGETS.forEach( ( t, i ) => {
+         if ( this.filled )
+            this.target.setItemText( i, String( t.nev ) );
+         else
+            this.target.addItem( String( t.nev ) );
+      } );
+      this.targetLabel.text = String( L( "Mi van a képen?", "What is in the image?" ) );
+      this.target.toolTip = String( L( "Ettől függ, mit tekint a script háttérnek, és melyik változatot ajánlja. A képhez ez nem nyúl.", "This tells the script what to treat as background and which variants to recommend. It does not change the image." ) );
       this.filled = true;
       this.until.enabled = r != null;
       this.loadButton.text = String( L( "Választások betöltése...", "Load choices..." ) );
@@ -3583,6 +4179,7 @@ function hkStart( src )
    if ( !dialog.execute() )
       return false;
    hkRecipe = dialog.chosenRecipe();
+   hkTarget = HK_TARGETS[Math.max( 0, dialog.target.currentItem )].id;
    return true;
 }
 
@@ -3627,6 +4224,8 @@ function hkReplay( i, state )
       console.noteln( "<end><cbr><br>* " + L( "%1/%2. lépés: %3 - a betöltött választás...", "Step %1 of %2: %3 - loaded choice...", i + 1, hkSteps.length, step.nev ) );
       console.flush();
       CoreApplication.processEvents();
+      if ( step.points )
+         hkEnsurePoints( state );
       let variants = step.variants( state );
       let k = i == 0 && !( hkOriginal && HK.szurok ) && hkRecipeNeedsSPCC( hkRecipe ) ? -1 : hkRecipeVariant( item, variants );
       if ( k < 0 )
@@ -3837,6 +4436,176 @@ function hkPickArea( i, state, canBack, area )
    return dialog.choice;
 }
 
+// A teljes kép a háttérpontokkal. Kattintásra új pont kerül a képre, vagy a meglévő eltűnik.
+class HKPointPanel extends HKPanel
+{
+   constructor( parent, bitmap, points, changed )
+   {
+      super( parent, bitmap, { zoom: 0, cx: 0.5, cy: 0.5, refresh: () => {} } );
+      this.points = points;
+      this.setScaledMinSize( 400, 300 );
+      this.onMouseWheel = () => {};
+      this.onMouseMove = () => {};
+      this.onMouseRelease = () => {};
+      this.onMousePress = ( x, y ) => {
+         let g = this.geometry(), q = { x: ( x - g.x )/g.w, y: ( y - g.y )/g.h };
+         if ( !( q.x > 0 && q.x < 1 && q.y > 0 && q.y < 1 ) )
+            return;
+         let away = p => Math.hypot( ( p.x - q.x )*g.w, ( p.y - q.y )*g.h ), near = this.points.pont.filter( p => away( p ) < 12 );
+         if ( near.length )
+         {
+            // Ha itt köd van, a közeli ellenőrző pontok sem valók ide.
+            near.sort( ( a, b ) => away( a ) - away( b ) );
+            this.points.pont = this.points.pont.filter( p => p !== near[0] );
+            this.points.proba = this.points.proba.filter( p => Math.hypot( p.x - near[0].x, p.y - near[0].y ) > 0.08 );
+         }
+         else
+            this.points.pont = this.points.pont.concat( [ q ] );
+         changed();
+         this.update();
+      };
+      this.overlay = ( g, q ) => {
+         g.pen = new Pen( 0xff00ff00, 2 );
+         for ( let p of this.points.pont )
+         {
+            let x = Math.round( q.x + p.x*q.w ), y = Math.round( q.y + p.y*q.h ), cut = ( v, size ) => Math.min( size - 1, Math.max( 0, v ) );
+            let x0 = cut( x - 6, this.width ), x1 = cut( x + 6, this.width ), y0 = cut( y - 6, this.height ), y1 = cut( y + 6, this.height );
+            g.drawLine( x0, y0, x1, y0 );
+            g.drawLine( x1, y0, x1, y1 );
+            g.drawLine( x1, y1, x0, y1 );
+            g.drawLine( x0, y1, x0, y0 );
+         }
+      };
+   }
+}
+
+class HKPointDialog extends Dialog
+{
+   constructor( i, bitmap, points, auto, canBack, find )
+   {
+      super();
+      this.choice = { action: "cancel" };
+      this.userResizable = true;
+      this.windowTitle = HK_TITLE + " " + HK_VERSION + " - " + ( i + 1 ) + "/" + hkSteps.length + ". " + hkSteps[i].nev;
+
+      this.head = new Label( this );
+      this.head.useRichText = true;
+      this.head.wordWrapping = true;
+      this.head.text = String( L( "<p><b>%1/%2. lépés: %3 - hol van valódi háttér?</b><br/>A zöld négyzeteket a script tette oda, ahol szerinte nincs köd. Ezekhez igazodik a DBE, és ezek alapján ajánl a script. Kattints egy négyzetre, ha ködön vagy galaxison van: eltűnik. Kattints üres, sötét helyre, ha oda is kell pont. A sarkokba és a szélek mentén is legyen.%4</p>",
+                                  "<p><b>Step %1 of %2: %3 - where is the real background?</b><br/>The script placed the green squares where it sees no nebulosity. DBE relies on them, and so does the recommendation. Click a square to remove it if it is on a nebula or galaxy. Click an empty dark spot to add one. There should be points in the corners and along the edges too.%4</p>",
+                                  i + 1, hkSteps.length, hkSteps[i].nev,
+                                  hkSteps.filter( s => s.points ).length > 1 ? L( " Ugyanezeket a pontokat használja a többi csatorna is, ezért egyiken se legyen ott köd.", " The other channels use the same points too, so there should be no nebulosity there in any of them." ) : "" ) );
+      this.count = new Label( this );
+      let show = () => {
+         let n = this.panel.points.pont.length;
+         this.count.text = String( n < HK.hatterpont.legalabb
+            ? L( "Pontok száma: %1. Ez a DBE-hez kevés, legalább %2 kell; így csak a GradientCorrection változatai készülnek el.", "Points: %1. This is too few for DBE, which needs at least %2; only the GradientCorrection variants will be computed.", n, HK.hatterpont.legalabb )
+            : L( "Pontok száma: %1", "Points: %1", n ) );
+      };
+      // A célpont itt is megváltoztatható; a pontok ilyenkor újra keresődnek.
+      let kindLabel = new Label( this ), kindRow = new HorizontalSizer;
+      kindLabel.text = String( L( "Mi van a képen?", "What is in the image?" ) );
+      this.kind = new ComboBox( this );
+      for ( let t of HK_TARGETS )
+         this.kind.addItem( String( t.nev ) );
+      this.kind.currentItem = Math.max( 0, HK_TARGETS.findIndex( t => t.id == hkTarget ) );
+      this.kind.onItemSelected = k => {
+         hkTarget = HK_TARGETS[k].id;
+         auto = find();
+         this.panel.points = copy( auto );
+         show();
+         this.panel.update();
+      };
+      kindRow.spacing = 8;
+      kindRow.add( kindLabel );
+      kindRow.add( this.kind );
+      kindRow.addStretch();
+      let copy = p => ( { pont: p.pont.slice(), proba: p.proba.slice(), w: p.w, h: p.h } );
+      this.panel = new HKPointPanel( this, bitmap, copy( points ), show );
+
+      let buttons = new HorizontalSizer;
+      buttons.spacing = 8;
+      let add = ( text, enabled, f ) => {
+         let b = new PushButton( this );
+         b.text = String( text );
+         b.enabled = enabled;
+         b.onClick = f;
+         buttons.add( b );
+         return b;
+      };
+      let finish = action => () => {
+         this.choice = { action: action };
+         this.ok();
+      };
+      add( L( "Vissza az előző lépéshez", "Back to previous step" ), canBack, finish( "back" ) );
+      add( L( "Lépés kihagyása", "Skip this step" ), !hkSteps[i].required, finish( "skip" ) );
+      this.autoButton = add( L( "Automatikus pontok", "Automatic points" ), true, () => {
+         this.panel.points = copy( auto );
+         show();
+         this.panel.update();
+      } );
+      this.clearButton = add( L( "Összes törlése", "Remove all" ), true, () => {
+         this.panel.points = { pont: [], proba: [], w: points.w, h: points.h };
+         show();
+         this.panel.update();
+      } );
+      buttons.addStretch();
+      add( L( "Megállás, később folytatom", "Pause, continue later" ), true, finish( "pause" ) );
+      this.startButton = add( L( "Változatok számolása", "Compute the variants" ), true, finish( "start" ) );
+      this.startButton.defaultButton = true;
+      add( L( "Mégsem", "Cancel" ), true, () => this.cancel() );
+      show();
+
+      this.sizer = new VerticalSizer;
+      this.sizer.margin = 8;
+      this.sizer.spacing = 8;
+      this.sizer.add( this.head );
+      this.sizer.add( kindRow );
+      this.sizer.add( this.panel, 100 );
+      this.sizer.add( this.count );
+      this.sizer.add( buttons );
+      this.adjustToContents();
+      hkFitWindow( this, [ this.panel ], bitmap );
+   }
+}
+
+// A háttér kiegyenlítése előtt megmutatja a háttérpontokat, és módosítani is lehet őket.
+function hkPickPoints( i, state, canBack )
+{
+   let images = hkPointImages( state ), image = images[0];
+   if ( hkPoints && hkPoints.kesz && hkPoints.w == image.width && hkPoints.h == image.height )
+   {
+      console.writeln( "<end><cbr>  " + L( "Az előző csatornánál elfogadott háttérpontok maradnak. A „Pontok módosítása” gombbal megváltoztathatod őket.", "The background points accepted for the previous channel are kept. You can change them with “Edit the points”." ) );
+      return null;
+   }
+   let find = () => hkFindBackground( images, hkTarget ), auto = find();
+   if ( hkRecipe && hkRecipe.pontok )
+      hkPoints = Object.assign( { w: image.width, h: image.height }, hkRecipe.pontok );
+   if ( !hkPoints || hkPoints.w != image.width || hkPoints.h != image.height )
+      hkPoints = auto;
+   console.writeln( "<end><cbr>  " + L( "Talált háttérpontok: %1, és %2 az ellenőrzéshez", "Background points found: %1, and %2 for checking", auto.pont.length, auto.proba.length ) );
+   let bitmap = hkRender( hkPointWindow( state, hkSteps[i] ), true ), dialog;
+   try
+   {
+      do
+      {
+         dialog = new HKPointDialog( i, bitmap, hkPoints, auto, canBack, find );
+         dialog.execute();
+         hkPoints = dialog.panel.points;
+         auto = find();
+         dialog.panel.dropCache();
+      }
+      while ( dialog.choice.action == "cancel" && !hkConfirmQuit() );
+   }
+   finally
+   {
+      bitmap.clear();
+   }
+   // Elfogadott pontoknál a többi csatorna nem kérdez újra.
+   hkPoints.kesz = dialog.choice.action == "start";
+   return dialog.choice;
+}
+
 function hkApplicable( step, state )
 {
    return ( !step.needsStars || !!state.w.tH ) && ( !step.channel || !!state.w[step.channel] )
@@ -3849,6 +4618,13 @@ function hkStepFigures( step, state, variants, results, M )
 {
    if ( step.meres )
       return step.meres( variants );
+   if ( step.points )
+      return hkJoinFigures( hkPointFigures( results.map( r => r.w[step.channel].mainView.image ), variants ), hkStepTables( step, state, variants, results, M ) );
+   return hkStepTables( step, state, variants, results, M );
+}
+
+function hkStepTables( step, state, variants, results, M )
+{
    if ( !step.adat )
       return null;
    let names = variants.map( v => v.nev ), pick = keys => keys.find( k => results.every( r => r.w[k] ) );
@@ -4502,6 +5278,8 @@ function hkMain()
    if ( !back )
    {
       hkRecipe = null;
+      hkPoints = null;
+      hkTarget = "auto";
       hkTemps = [];
       if ( !hkStart( hkFolderSource( src ) ) )
          return;
@@ -4539,7 +5317,7 @@ function hkMain()
             else if ( auto )
                r = auto;
             else
-               r = hkSteps[i].crop ? hkPickArea( i, state, history.length > 0, area ) : null;
+               r = hkSteps[i].crop ? hkPickArea( i, state, history.length > 0, area ) : hkSteps[i].points ? hkPickPoints( i, state, history.length > 0 ) : null;
             if ( r && r.area )
                area = r.area;
             if ( !r || r.action == "start" )
@@ -4562,7 +5340,11 @@ function hkMain()
          }
 
          if ( r.action == "area" )
-            continue;   // ugyanez a lépés újra, másik hellyel
+         {
+            if ( hkSteps[i].points && hkPoints )
+               hkPoints.kesz = false;   // a pontok ablaka újra megjelenik
+            continue;   // ugyanez a lépés újra, másik hellyel vagy pontokkal
+         }
          if ( r.action == "next" )
          {
             history.push( { i: i, state: state } );
@@ -4586,6 +5368,8 @@ function hkMain()
                   hkClose( win );
             state = h.state;
             i = h.i;
+            if ( hkSteps[i].points && hkPoints )
+               hkPoints.kesz = false;
          }
          else if ( r.action == "stop" )
             break;

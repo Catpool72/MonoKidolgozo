@@ -20,7 +20,7 @@ PixInsight scriptek, amelyek lépésről lépésre végigvezetnek egy kép kidol
 
 Minden lépésnél 2–5 változatot mutat egymás mellett, megjelöli, melyiket javasolja, és leírja, miért. Te választasz, a script megy tovább.
 
-> **Tesztváltozat.** Valódi képen a mono scriptet eddig két H-alfa felvételen (Sh2-114 és NGC 7822; 254/1200 Newton, ASI1600MM), az OSC scriptet kilenc felvételen, köztük az IC 1795-ön, az IC 2169-en, az M42-n, az M45-ön, az NGC 2264-en, az NGC 6946-on, az NGC 6960-on és az NGC 7023-on, a többcsatornás scriptet nyolc célponton (Sh2-171, Sh2-114, Sh2-155, IC 1396A, IC 1805, Sh2-173, NGC 6888 és NGC 7822) próbáltuk. Az LRGB script valódi képen eddig egy galaxison, az M101-en futott. A megállás és folytatás az LRGB scriptben valódi képen még nincs kipróbálva. Az eredeti képhez a scriptek nem nyúlnak.
+> **Tesztváltozat.** Valódi képen a mono scriptet eddig két H-alfa felvételen (Sh2-114 és NGC 7822; 254/1200 Newton, ASI1600MM), az OSC scriptet kilenc felvételen, köztük az IC 1795-ön, az IC 2169-en, az M42-n, az M45-ön, az NGC 2264-en, az NGC 6946-on, az NGC 6960-on és az NGC 7023-on, a többcsatornás scriptet nyolc célponton (Sh2-171, Sh2-114, Sh2-155, IC 1396A, IC 1805, Sh2-173, NGC 6888 és NGC 7822) próbáltuk. Az LRGB script valódi képen eddig két célponton, az M101 galaxison és az M13 gömbhalmazon futott. A megállás és folytatás az LRGB scriptben valódi képen még nincs kipróbálva. Az eredeti képhez a scriptek nem nyúlnak.
 
 ### Ami kell hozzá
 
@@ -60,7 +60,7 @@ Nyisd meg a lineáris mastert, legyen az az aktív kép, és indítsd el a scrip
 | 2 | Élesítés | BlurXTerminator |
 | 3 | Csillagok leválasztása | StarXTerminator, PixelMath |
 | 4 | Köd élesítése (csak ha a 2. lépésben a „Csak csillagjavítás” volt a választás) | BlurXTerminator |
-| 5 | Háttér kiegyenlítése | GradientCorrection |
+| 5 | Háttér kiegyenlítése | GradientCorrection vagy DynamicBackgroundExtraction |
 | 6 | Zajszűrés | NoiseXTerminator |
 | 7 | Nyújtás | HistogramTransformation, szükség esetén CurvesTransformation |
 | 8 | Fényes részek visszahúzása | CurvesTransformation vagy HDRMultiscaleTransform |
@@ -128,8 +128,8 @@ A részletet az L adja (nélküle az R, a G és a B átlaga), a színt a kalibr�
 | 3 | Élesítés | BlurXTerminator |
 | 4 | Csillagok leválasztása | StarXTerminator, PixelMath |
 | 5 | Köd élesítése (csak ha a 3. lépésben a „Csak csillagjavítás” volt a választás) | BlurXTerminator |
-| 6 | Háttér: L | GradientCorrection |
-| 7 | Háttér: szín | GradientCorrection |
+| 6 | Háttér: L | GradientCorrection vagy DynamicBackgroundExtraction |
+| 7 | Háttér: szín | GradientCorrection vagy DynamicBackgroundExtraction |
 | 8 | Zajszűrés | NoiseXTerminator |
 | 9 | Nyújtás | HistogramTransformation, szükség esetén CurvesTransformation |
 | 10 | Fényes részek visszahúzása | CurvesTransformation vagy HDRMultiscaleTransform |
@@ -183,7 +183,7 @@ A részletet egy éles mono kép adja (többnyire a H-alfa), a színt a kissé e
 | 2 | Élesítés | BlurXTerminator |
 | 3 | Csillagok leválasztása | StarXTerminator, PixelMath |
 | 4 | Köd élesítése (csak ha a 2. lépésben a „Csak csillagjavítás” volt a választás) | BlurXTerminator |
-| 5–7 | Háttér csatornánként | GradientCorrection |
+| 5–7 | Háttér csatornánként | GradientCorrection vagy DynamicBackgroundExtraction |
 | 8 | Zajszűrés | NoiseXTerminator |
 | 9 | Nyújtás | HistogramTransformation, szükség esetén CurvesTransformation |
 | 10 | Részletkép | PixelMath |
@@ -215,6 +215,8 @@ A részletet egy éles mono kép adja (többnyire a H-alfa), a színt a kissé e
 **Guided Star Recombination:** nyisd meg a csillagtalan kész képet (`_kidolgozott` vagy `_processed` végű név) és a lineáris RGB csillagképet (`_csillagok_RGB` vagy `_stars_RGB` végű név). Ezeket a többcsatornás script nyitja meg, ha a csillagok előtt a „Befejezés itt” gombot nyomod.
 
 ### Mindegyik scripthez
+
+**Háttérpontok a mono, az LRGB és a többcsatornás scriptben:** ezek is megkérdezik az indító ablakban, mi van a képen, és a gradiens eltávolítása előtt zöld négyzetekkel megmutatják, hol látnak valódi hátteret (részletesen az OSC scriptnél). A „DBE a pontokkal” változat ezekhez igazítja a hátteret. Több csatornánál mindegyik ugyanazokat a pontokat használja, és csak oda kerül pont, ahol egyik csatornán sem látszik köd; a script egyszer kérdez, később a „Pontok módosítása” gombbal változtathatsz. Ha a köd kitölti a képet, a script a DBE-t csak akkor ajánlja, ha sokkal jobb a többinél, mert a halvány ködöt is háttérnek nézheti.
 
 Bármikor visszaléphetsz, és a nyújtáson (a többcsatornásnál a részletkép, a paletta és az egyesítés, az LRGB-nél az egyesítés lépésén is) kívül bármelyik lépést kihagyhatod. A képeket görgővel nagyíthatod, húzással mozgathatod, és mindegyik együtt mozog. Az ablak minden lépésnél a képernyőhöz és a képekhez igazodik; ha átméretezed, az csak arra a lépésre érvényes.
 
@@ -268,7 +270,7 @@ Az **Astro Image Check** (**Script > Utilities > Astro Image Check**) megméri a
 4. A **Jelölések** a képen is megmutatják, mit hol keress: a legsötétebb foltot, a sötét udvart, a levágandó szélt és a megnyúlt csillagok irányát.
 5. A jelentés txt-be menthető.
 
-**Előtte és utána:** a script bezárás után is megjegyzi az utolsó mérést. Zárd be, módosítsd a képet, majd indítsd újra: ha ugyanaz a kép az aktív, magától újraméri, és a táblázatban jelzi, mi javult és mi romlott. A **Változás** nézet egymásra illeszti a két képet: kék, ahol most sötétebb, narancs, ahol világosabb. Így látszik, ha egy lépés halvány részletet vitt el. Két különböző feldolgozás is összevethető vele, ha ugyanarról a masterről készült, és nincs elforgatva vagy átméretezve.
+**Előtte és utána:** a script bezárás után is megjegyzi az utolsó mérést. Zárd be, módosítsd a képet, majd indítsd újra: ha ugyanaz a kép az aktív, magától újraméri, és a táblázatban jelzi, mi javult és mi romlott. A **Változás** nézet egymásra illeszti a két képet: kék, ahol most sötétebb, narancs, ahol világosabb. Így látszik, ha egy lépés halvány részletet vitt el. Két különböző feldolgozás is összevethető vele, ha ugyanarról a masterről készült, és nincs elforgatva vagy átméretezve. Ha a másik kép más célpontot mutat, a script nem hasonlítja össze őket. Az **Előző mérés elfelejtése** gomb törli a korábbi mérések adatait.
 
 A bal alsó háromszöget a munkaterületre húzva ikont készíthetsz a scriptből.
 
@@ -307,7 +309,7 @@ PixInsight scripts that guide you step by step through processing an image:
 
 At each step it shows 2–5 variants side by side, marks the one it recommends and explains why. You choose, and the script moves on.
 
-> **Test version.** On real data, the mono script has so far been tried on two H-alpha images (Sh2-114 and NGC 7822; 10" f/4.7 Newtonian, ASI1600MM), the OSC script on nine images, including IC 1795, IC 2169, M42, M45, NGC 2264, NGC 6946, NGC 6960 and NGC 7023, and the multichannel script on eight targets (Sh2-171, Sh2-114, Sh2-155, IC 1396A, IC 1805, Sh2-173, NGC 6888 and NGC 7822). The LRGB script has so far been run on one real target, the galaxy M101. Pausing and continuing has not been tried on real data in the LRGB script yet. The scripts never modify your original image.
+> **Test version.** On real data, the mono script has so far been tried on two H-alpha images (Sh2-114 and NGC 7822; 10" f/4.7 Newtonian, ASI1600MM), the OSC script on nine images, including IC 1795, IC 2169, M42, M45, NGC 2264, NGC 6946, NGC 6960 and NGC 7023, and the multichannel script on eight targets (Sh2-171, Sh2-114, Sh2-155, IC 1396A, IC 1805, Sh2-173, NGC 6888 and NGC 7822). The LRGB script has so far been run on two real targets, the galaxy M101 and the globular cluster M13. Pausing and continuing has not been tried on real data in the LRGB script yet. The scripts never modify your original image.
 
 ### Requirements
 
@@ -349,7 +351,7 @@ Save the finished image at the end, because the script does not save it.
 | 2 | Sharpening | BlurXTerminator |
 | 3 | Star removal | StarXTerminator, PixelMath |
 | 4 | Nebula sharpening (only if “Star correction only” was chosen in step 2) | BlurXTerminator |
-| 5 | Gradient removal | GradientCorrection |
+| 5 | Gradient removal | GradientCorrection or DynamicBackgroundExtraction |
 | 6 | Noise reduction | NoiseXTerminator |
 | 7 | Stretch | HistogramTransformation, CurvesTransformation if needed |
 | 8 | Highlight compression | CurvesTransformation or HDRMultiscaleTransform |
@@ -417,8 +419,8 @@ L provides the detail (without it, the average of R, G and B), and R, G and B, c
 | 3 | Sharpening | BlurXTerminator |
 | 4 | Star removal | StarXTerminator, PixelMath |
 | 5 | Nebula sharpening (only if “Star correction only” was chosen in step 3) | BlurXTerminator |
-| 6 | Background: L | GradientCorrection |
-| 7 | Background: color | GradientCorrection |
+| 6 | Background: L | GradientCorrection or DynamicBackgroundExtraction |
+| 7 | Background: color | GradientCorrection or DynamicBackgroundExtraction |
 | 8 | Noise reduction | NoiseXTerminator |
 | 9 | Stretch | HistogramTransformation, CurvesTransformation if needed |
 | 10 | Highlight compression | CurvesTransformation or HDRMultiscaleTransform |
@@ -472,7 +474,7 @@ A sharp mono image (usually H-alpha) provides the detail, slightly blurred chann
 | 2 | Sharpening | BlurXTerminator |
 | 3 | Star removal | StarXTerminator, PixelMath |
 | 4 | Nebula sharpening (only if “Star correction only” was chosen in step 2) | BlurXTerminator |
-| 5–7 | Background, per channel | GradientCorrection |
+| 5–7 | Background, per channel | GradientCorrection or DynamicBackgroundExtraction |
 | 8 | Noise reduction | NoiseXTerminator |
 | 9 | Stretch | HistogramTransformation, CurvesTransformation if needed |
 | 10 | Detail image | PixelMath |
@@ -504,6 +506,8 @@ A sharp mono image (usually H-alpha) provides the detail, slightly blurred chann
 **Guided Star Recombination:** open the finished starless image (name ending in `_processed`) and the linear RGB star image (name ending in `_stars_RGB`). The multichannel script opens both if you click "Finish here" before the star step.
 
 ### All scripts
+
+**Background points in the mono, LRGB and multichannel scripts:** these also ask in the start window what is in the image, and before gradient removal they mark with green squares where they see real background (details in the OSC section). The “DBE with the points” variant fits the background to these points. With several channels all of them use the same points, and a point is only placed where no channel shows nebulosity; the script asks once, and you can change the points later with “Edit the points”. If nebulosity fills the frame, DBE is recommended only when it is much better than the rest, because it may take faint nebulosity for background.
 
 You can go back at any time and skip any step except the stretch (in the multichannel script, also except the detail image, palette and combination steps; in the LRGB script, the combination step). Zoom with the mouse wheel and drag to pan; all variants move together. In every step the window adapts to your screen and to the images; if you resize it, that applies to that step only. The sharpening and noise reduction variants are computed on a crop, and the one you choose is then applied to the full image. The script first asks which part of the image to use for the preview: click the area you are interested in. You can change it later with the **Another area** button.
 
@@ -555,7 +559,7 @@ For files, only the header is read, not the pixels. If that fails, the script op
 4. **Marks** show on the image where to look: the darkest patch, the dark halo, the edges to crop and the direction of elongated stars.
 5. The report can be saved as txt.
 
-**Before and after:** the script remembers the last measurement after you close it. Close it, change the image and start it again: if the same image is active, it measures it again by itself and shows in the table what got better or worse. The **Changes** view aligns the two images: blue is darker now, orange is brighter. This reveals a step that removed faint detail. You can also compare two different processings of the same master, as long as they are not rotated or resized.
+**Before and after:** the script remembers the last measurement after you close it. Close it, change the image and start it again: if the same image is active, it measures it again by itself and shows in the table what got better or worse. The **Changes** view aligns the two images: blue is darker now, orange is brighter. This reveals a step that removed faint detail. You can also compare two different processings of the same master, as long as they are not rotated or resized. If the other image shows a different target, the script does not compare them. The **Forget previous** button clears the data of earlier measurements.
 
 Drag the triangle at the bottom left to the workspace to make an icon of the script.
 
